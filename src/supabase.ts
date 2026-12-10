@@ -14,7 +14,7 @@ export const isCloud = Boolean(url && key && !forceLocal);
 
 function client(role: string) {
   return createClient(url!, key!, {
-    auth: { storageKey: 'dinner-supabase-' + role, detectSessionInUrl: false },
+    auth: { storageKey: 'dinner-supabase-' + role, detectSessionInUrl: role === 'admin' },
   });
 }
 
@@ -54,6 +54,15 @@ async function rpc<T>(client: SupabaseClient, name: string, args: object | undef
     throw new ApiError(status, error.message);
   }
   return data as T;
+}
+
+export async function adminAccess(signal: AbortSignal) {
+  const { data, error, status } = await adminClient!.rpc('dinner_admin_access')
+    .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+  // Older databases still enforce the same permissions on every room action.
+  if (error?.code === 'PGRST202') return true;
+  if (error) throw new ApiError(status, 'Не удалось проверить доступ к пульту');
+  return data === true;
 }
 
 async function cloudSession(name: string, args: object | undefined, client: SupabaseClient, signal: AbortSignal) {

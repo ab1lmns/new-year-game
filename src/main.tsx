@@ -2,10 +2,11 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import QRCode from 'qrcode';
 import { ApiError, api, errorText, getSession, storeSession, usePhase, useRoom } from './client';
-import { adminClient, isCloud } from './supabase';
+import { adminAccess, adminClient, isCloud } from './supabase';
+import { HostAuth } from './host-auth';
 import { useGuestProgress } from './guest-progress';
 import { DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET, type GuestSnapshot, type HostSnapshot, type Phase, type ScreenSnapshot, type Session } from './protocol';
-import { doneness, Garland, Grill, Progress, Results, Skewer, Winter } from './scene';
+import { CookingStage, doneness, Garland, Grill, Progress, Results, Skewer, Winter } from './scene';
 import './styles.css';
 
 const hostKey = isCloud ? 'dinner-cloud:host' : 'shashlyk:host';
@@ -15,13 +16,14 @@ const labels: Record<Phase, string> = {
 
 function Brand() {
   return <a className="brand" href="/" aria-label="Новогодний Ужин, главная">
-    <span aria-hidden="true">✧</span> Новогодний<span className="brand-accent">Ужин</span>
+    <span className="brand-mark" aria-hidden="true">✦</span>
+    <span className="brand-name">Новогодний <span>Ужин</span></span>
   </a>;
 }
 
 function Layout({ children, mode = '' }: { children: React.ReactNode; mode?: string }) {
   return <>
-    <Winter />
+    <Winter showcase={mode === "landing" || mode === "screen-lobby"} />
     <div className={'layout ' + mode}>
       <header className="site-header"><Brand /></header>
       <main>{children}</main>
@@ -45,14 +47,14 @@ function useInvitation(code: string) {
   return origin + '/join/' + code;
 }
 
-function Invite({ code }: { code: string }) {
+function Invite({ code, showCode = true }: { code: string; showCode?: boolean }) {
   const url = useInvitation(code);
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     let active = true;
     setQr('');
-    void QRCode.toDataURL(url, { margin: 2, width: 400, color: { dark: '#152238', light: '#fff8e9' } })
+    void QRCode.toDataURL(url, { margin: 2, width: 400, color: { dark: '#142a24', light: '#fff8e9' } })
       .then(result => { if (active) setQr(result); }).catch(() => {});
     return () => { active = false; };
   }, [url]);
@@ -75,8 +77,7 @@ function Invite({ code }: { code: string }) {
   }
 
   return <section className="invite">
-    <p className="tag">Вход в игру</p>
-    <div className="room-code">{code}</div>
+    {showCode && <><p className="tag">Вход в игру</p><div className="room-code">{code}</div></>}
     <div className="qr">{qr && <img src={qr} alt={'QR-код комнаты ' + code} />}</div>
     <button className="button secondary" type="button" onClick={() => void copy()}>
       {copied ? 'Ссылка скопирована' : 'Скопировать ссылку'}
@@ -91,55 +92,44 @@ function Connection({ error, loading = false }: { error: unknown; loading?: bool
   return loading ? <p className="muted" role="status">Загрузка…</p> : null;
 }
 
-function HostSignIn() {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
-
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setFailure('');
-    try {
-      const { error } = await adminClient!.auth.signInWithPassword({
-        email: String(form.get('email')).trim(),
-        password: String(form.get('password')),
-      });
-      if (error) {
-        setFailure(error.code === 'invalid_credentials'
-          ? 'Неверный email или пароль'
-          : 'Не удалось войти. Проверьте подключение и учётную запись');
-      }
-    } catch (error) {
-      setFailure(errorText(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <Layout mode="guest"><section className="panel join-panel">
-    <p className="tag">Пульт ведущего</p>
-    <h1>Вход администратора</h1>
-    <form onSubmit={event => void signIn(event)}>
-      <label htmlFor="admin-email">Email</label>
-      <input id="admin-email" name="email" type="email" autoComplete="username" required />
-      <label htmlFor="admin-password">Пароль</label>
-      <input id="admin-password" name="password" type="password" autoComplete="current-password" required />
-      <button className="button primary" disabled={busy}>Войти</button>
-    </form>
-    {failure && <p className="notice" role="alert">{failure}</p>}
-  </section></Layout>;
-}
+const confirmationLinkError = new URLSearchParams(location.hash.slice(1)).has('error')
+  || new URLSearchParams(location.search).has('error');
 
 function CloudHost() {
   const [userId, setUserId] = useState<string | null>();
+  const [access, setAccess] = useState<{ userId: string; allowed?: boolean; error?: unknown }>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const { data } = adminClient!.auth.onAuthStateChange((_event, session) => setUserId(session?.user.id ?? null));
     return () => data.subscription.unsubscribe();
   }, []);
-  if (userId === undefined) return <Layout><Connection error={undefined} loading /></Layout>;
-  if (!userId) return <HostSignIn />;
-  return <Host key={userId} sessionKey={hostKey + ':' + userId} />;
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    setAccess(undefined);
+    void adminAccess(controller.signal).then(allowed => {
+      if (!controller.signal.aborted) setAccess({ userId, allowed });
+    }).catch(error => {
+      if (!controller.signal.aborted) setAccess({ userId, error });
+    });
+    return () => controller.abort();
+  }, [userId, retry]);
+
+  if (userId === null) return <Layout mode="account"><HostAuth linkError={confirmationLinkError} /></Layout>;
+  if (!userId || access?.userId !== userId) {
+    return <Layout mode="account"><section className="panel account-card"><Connection error={undefined} loading /></section></Layout>;
+  }
+  if (access.allowed) return <Host key={userId} sessionKey={hostKey + ':' + userId} />;
+  return <Layout mode="account"><section className="panel account-card">
+    <span className="account-symbol" aria-hidden="true">✧</span>
+    <h1>{access.error ? 'Проверка доступа' : 'Аккаунт готов'}</h1>
+    {access.error ? <Connection error={access.error} />
+      : <p className="subtitle">Для создания комнат нужны права администратора.</p>}
+    <div className="account-actions">
+      <button className="button primary" onClick={() => setRetry(value => value + 1)}>Проверить доступ</button>
+      <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>
+    </div>
+  </section></Layout>;
 }
 
 function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
@@ -180,50 +170,68 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
   }
 
   if (!session || error instanceof ApiError && [403, 404].includes(error.status)) {
-    return <Layout mode="landing"><section className="hero">
+    return <Layout mode="host"><section className="panel host-welcome">
+      <span className="account-symbol" aria-hidden="true">✧</span>
       <p className="tag">Пульт ведущего</p>
-      <h1 className="game-title">Новогодний <em>Ужин</em></h1>
-      <p className="subtitle">Создайте комнату и пригласите гостей по QR-коду.</p>
-      <button className="button primary" onClick={() => void create()} disabled={busy}>Создать комнату</button>
+      <h1>Начнём ужин</h1>
+      <p className="subtitle">Создайте комнату, чтобы получить QR-код для гостей и открыть экран проектора.</p>
+      <div className="host-actions">
+        <button className="button primary" onClick={() => void create()} disabled={busy}>Создать комнату</button>
+        {isCloud && <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>}
+      </div>
       {failure && <p className="notice" role="alert">{failure}</p>}
-      {isCloud && <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>}
-      <div className="hero-grill"><Skewer taps={100} /><Grill /></div>
     </section></Layout>;
   }
 
-  return <Layout mode="host"><div className="head-row">
-    <div><p className="tag">Пульт ведущего</p><h1>Комната <em>{session.code}</em></h1></div>
-    <div className="host-actions">
-      <a className="button secondary" href={'/screen/' + session.code} target="_blank" rel="noreferrer">Открыть проектор ↗</a>
-      {isCloud && <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>}
-    </div>
-  </div>
-  <Connection error={error} loading={!room} />
-  {room && phase && <div className="host-grid">
-    <div className="panel"><Invite code={room.code} /></div>
-    <section className="panel controls">
-      <p className="tag">{labels[phase]}</p>
-      <h2>{phase === 'countdown' ? 'Старт через ' + seconds : phase === 'playing' ? 'Жарим!' : phase === 'finished' ? 'Раунд завершён' : 'Настройки раунда'}</h2>
-      {phase === 'lobby' && <form onSubmit={event => { event.preventDefault(); void change('start'); }}>
-        <label htmlFor="target">Тапов до готовности</label>
-        <input id="target" type="number" inputMode="numeric" required min={1} max={MAX_TARGET} value={target} onChange={event => setTarget(event.target.value)} />
-        <button className="button primary" disabled={busy || Boolean(error) || room.count === 0}>Начать раунд</button>
-      </form>}
-      {(phase === 'playing' || phase === 'countdown') &&
-        <button className="button secondary" disabled={busy || Boolean(error)} onClick={() => void change('end')}>Завершить раунд</button>}
-      {phase === 'finished' &&
-        <button className="button primary" disabled={busy || Boolean(error)} onClick={() => void change('reset')}>Новый раунд</button>}
-      {failure && <p className="notice" role="alert">{failure}</p>}
-      <div className="host-count"><strong>{room.count}</strong> / {MAX_PLAYERS} гостей
-        {phase !== 'lobby' && <span>{room.finished} приготовили</span>}
+  return <Layout mode="host">
+    <div className="head-row">
+      <div><p className="tag">Пульт ведущего</p><h1>Комната <em>{session.code}</em></h1></div>
+      <div className="host-actions">
+        <a className="button secondary" href={'/screen/' + session.code} target="_blank" rel="noreferrer">Открыть проектор ↗</a>
+        {isCloud && <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>}
       </div>
-      {room.count === 0 && <p className="muted">Ожидаем первого гостя.</p>}
-      {phase === 'lobby' && <ul className="guest-list">{room.players.map(player => <li key={player.id}>{player.name}</li>)}</ul>}
-    </section>
-    {phase !== 'lobby' && <section className="panel full-width"><h2>{phase === 'finished' ? 'Результаты' : 'Ход раунда'}</h2>
-      <Results players={room.players} target={room.target} live={phase !== 'finished'} />
-    </section>}
-  </div>}
+    </div>
+    <Connection error={error} loading={!room} />
+    {room && phase && <>
+      <dl className="host-stats">
+        <div className="panel host-stat"><dt>Гостей в комнате</dt><dd>{room.count}<span> / {MAX_PLAYERS}</span></dd></div>
+        <div className="panel host-stat"><dt>Цель раунда</dt><dd>{phase === 'lobby' ? target || '—' : room.target}<span> тапов</span></dd></div>
+        <div className="panel host-stat"><dt>Шашлыков готово</dt><dd>{room.finished}</dd></div>
+      </dl>
+      <div className="host-grid">
+        <section className="panel host-invite">
+          <h2>Приглашение гостей</h2>
+          <p className="muted">Гости могут отсканировать QR-код или открыть ссылку.</p>
+          <Invite code={room.code} showCode={false} />
+        </section>
+        <div className="host-stack">
+          <section className="panel controls">
+            <div className="panel-heading">
+              <h2>{phase === 'countdown' ? 'Старт через ' + seconds : phase === 'playing' ? 'Управление раундом' : phase === 'finished' ? 'Раунд завершён' : 'Настройки раунда'}</h2>
+              <span className="phase-badge" data-phase={phase}>{labels[phase]}</span>
+            </div>
+            {phase === 'lobby' && <form onSubmit={event => { event.preventDefault(); void change('start'); }}>
+              <label htmlFor="target">Тапов до готовности</label>
+              <input id="target" type="number" inputMode="numeric" required min={1} max={MAX_TARGET} value={target} onChange={event => setTarget(event.target.value)} />
+              <button className="button primary" disabled={busy || Boolean(error) || room.count === 0}>Начать раунд</button>
+              {room.count === 0 && <p className="muted">Старт доступен, когда подключится первый гость.</p>}
+            </form>}
+            {(phase === 'playing' || phase === 'countdown') &&
+              <button className="button secondary" disabled={busy || Boolean(error)} onClick={() => void change('end')}>Завершить раунд</button>}
+            {phase === 'finished' &&
+              <button className="button primary" disabled={busy || Boolean(error)} onClick={() => void change('reset')}>Новый раунд</button>}
+            {failure && <p className="notice" role="alert">{failure}</p>}
+          </section>
+          <section className="panel host-roster">
+            <h2>{phase === 'lobby' ? 'Гости' : phase === 'finished' ? 'Результаты' : 'Ход раунда'}</h2>
+            {phase === 'lobby'
+              ? room.count ? <ul className="guest-list">{room.players.map(player => <li key={player.id}>{player.name}</li>)}</ul>
+                : <p className="muted">Пока никто не подключился.</p>
+              : <Results players={room.players} target={room.target} live={phase !== 'finished'} />}
+          </section>
+        </div>
+      </div>
+    </>}
   </Layout>;
 }
 
@@ -231,29 +239,37 @@ function Screen({ code }: { code: string }) {
   const { state, error } = useRoom<ScreenSnapshot>('/' + code + '/screen', undefined, 650);
   const { phase, seconds, cheer } = usePhase(state);
   const room = state?.snapshot;
-  return <Layout mode="screen">
+  return <Layout mode={phase === "lobby" ? "screen-lobby" : "screen"}>
     <Connection error={error} loading={!room} />
-    {room && phase === 'lobby' && <div className="screen-lobby">
-      <section className="hero"><h1 className="game-title">Новогодний <em>Ужин</em></h1>
+    {room && phase === 'lobby' && <div className="lobby-split">
+      <section className="cover lobby-cover"><div className="cover-copy">
+        <h1 className="game-title">Новогодний <em>Ужин</em></h1>
         <p className="subtitle">Сканируйте QR-код и присоединяйтесь!</p>
-        <div className="hero-grill"><Skewer taps={82} /><Grill /></div>
         <div className="pill"><b>{room.count}</b> / {MAX_PLAYERS} игроков</div>
-      </section>
-      <div className="panel"><Invite code={code} /></div>
+      </div></section>
+      <div className="panel lobby-invite"><Invite code={code} /></div>
     </div>}
     {room && (phase === 'countdown' || phase === 'playing') && <section className="live-screen">
-      <p className="tag">Комната {code}</p>
-      <h1>{seconds ? 'Готовимся' : 'Жарим!'}</h1>
-      <div className="pill"><b>{room.finished}</b> / {room.count} приготовили</div>
-      <div className="leaders">
-        {room.leaders.map(player => <article className="leader panel" key={player.id}>
-          <strong>{player.place ? player.place + '. ' : ''}{player.name}</strong>
-          <Skewer taps={player.taps} target={room.target} />
-          <Progress taps={player.taps} target={room.target} />
-          <small>{player.taps} / {room.target} · {doneness(player.taps, room.target)}</small>
-        </article>)}
+      <header className="live-heading">
+        <div><p className="tag">Комната {code}</p><h1>{seconds ? 'Готовимся' : 'Жарим шашлык'}</h1></div>
+        <div className="pill live-count"><b>{room.finished}</b> / {room.count} приготовили</div>
+      </header>
+      <div className="live-board">
+        <CookingStage players={room.leaders} target={room.target} active={phase === 'playing'} />
+        <section className="standings-panel panel" aria-label="Лидеры раунда">
+          <h2>Лидеры</h2>
+          <div className="leaders">
+            {room.leaders.map((player, index) => <article className="leader" key={player.id}>
+              <span className="leader-place">{player.place ?? index + 1}</span>
+              <div className="leader-info">
+                <strong>{player.name}</strong>
+                <small>{player.taps} / {room.target} · {doneness(player.taps, room.target)}</small>
+              </div>
+              <Skewer taps={player.taps} target={room.target} mini />
+            </article>)}
+          </div>
+        </section>
       </div>
-      <Grill />
       {(seconds > 0 || cheer) && <div className="countdown" role="status">{seconds || 'ЖАРИМ!'}</div>}
     </section>}
     {room && phase === 'finished' && <section className="awards">
@@ -309,7 +325,7 @@ function GuestRound({ session, snapshot, phase, seconds, cheer, connected }: {
       onClick={() => { if (playable) tap(); }} aria-label="Жарить шашлык">
       <Skewer taps={local} target={target} />
       <div className="heat-flash" key={local} data-active={local > 0 && playable} />
-      <Grill />
+      <Grill active={phase === 'playing' && !done} />
       {(seconds > 0 || cheer) && <span className="guest-countdown">{seconds || 'ЖАРИМ!'}</span>}
     </button>
     {!waiting && <Progress taps={local} target={target} />}
@@ -366,10 +382,9 @@ function Guest({ code }: { code: string }) {
 
 function Home() {
   const [code, setCode] = useState('');
-  return <Layout mode="landing"><section className="hero">
+  return <Layout mode="landing"><section className="cover"><div className="cover-copy">
     <h1 className="game-title">Новогодний <em>Ужин</em></h1>
-    <p className="subtitle">Разогрей мангал. Кто первым приготовит шашлык?</p>
-    <div className="hero-grill"><Skewer taps={100} /><Grill /></div>
+    <p className="subtitle">Кто первым приготовит шашлык к праздничному столу?</p>
     <div className="home-actions">
       <a className="button primary" href="/host">Пульт ведущего</a>
       <form onSubmit={event => { event.preventDefault(); location.assign('/join/' + code); }}>
@@ -378,7 +393,7 @@ function Home() {
         <button className="button secondary">Войти</button>
       </form>
     </div>
-  </section></Layout>;
+  </div></section></Layout>;
 }
 
 const path = location.pathname.replace(/\/+$/, '');
