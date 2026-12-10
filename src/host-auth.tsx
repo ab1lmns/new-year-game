@@ -62,7 +62,8 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
   </section>;
 
   return <section className="panel account-card">
-    <div className="menu-ornament" aria-hidden="true"><span>❄</span></div>
+    <div className="food-row" aria-hidden="true"><span>🍖</span><span>🍊</span><span>🥟</span><span>🍇</span><span>🍗</span></div>
+    <div className="menu-ornament" aria-hidden="true"><span>🔥</span></div>
     <h1>{registration ? 'Создать аккаунт' : 'Вход ведущего'}</h1>
     <p className="subtitle">{registration
       ? 'Подтвердите почту, чтобы создавать комнаты.'

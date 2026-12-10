@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import QRCode from 'qrcode';
 import { ApiError, api, errorText, getSession, storeSession, usePhase, useRoom } from './client';
@@ -8,7 +8,7 @@ import { prepareGameAudio, useGameAudio } from './game-audio';
 import { Intro, shouldShowIntro } from './intro';
 import { useGuestProgress } from './guest-progress';
 import { DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET, type GuestSnapshot, type HostSnapshot, type Phase, type Player, type ScreenSnapshot, type Session } from './protocol';
-import { CookingStage, doneness, Garland, Grill, Progress, Results, Skewer, Winter } from './scene';
+import { avatar, CookingStage, doneness, DonenessSteps, FeastTable, FoodFloat, FoodRain, Garland, Grill, Progress, Results, Skewer, TAP_FOODS, Winter } from './scene';
 import './styles.css';
 
 const hostKey = isCloud ? 'dinner-cloud:host' : 'shashlyk:host';
@@ -23,13 +23,17 @@ function Brand() {
   </a>;
 }
 
+function FoodRow({ items = ['🍖', '🍊', '🥟', '🍇', '🍗', '🎄'] }: { items?: string[] }) {
+  return <div className="food-row" aria-hidden="true">{items.map((icon, i) => <span key={i}>{icon}</span>)}</div>;
+}
+
 function Layout({ children, mode = '' }: { children: React.ReactNode; mode?: string }) {
   const centered = mode === 'account' || mode === 'landing';
   return <>
     <Winter showcase={mode === 'landing' || mode === 'screen-lobby'} centered={centered} />
     <div className={'layout ' + mode}>
       <header className="site-header"><Brand /></header>
-      <main>{children}</main>
+      <main><FoodFloat />{children}</main>
     </div>
   </>;
 }
@@ -124,7 +128,7 @@ function CloudHost() {
   }
   if (access.allowed) return <Host key={userId} sessionKey={hostKey + ':' + userId} />;
   return <Layout mode="account"><section className="panel account-card">
-    <span className="account-symbol" aria-hidden="true">✧</span>
+    <span className="account-symbol" aria-hidden="true">🔑</span>
     <h1>{access.error ? 'Проверка доступа' : 'Подтвердите email'}</h1>
     {access.error ? <Connection error={access.error} />
       : <p className="subtitle">Для создания комнат войдите с подтверждённым email.</p>}
@@ -188,9 +192,10 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
 
   if (!session || error instanceof ApiError && [403, 404].includes(error.status)) {
     return <Layout mode="account"><section className="panel host-welcome">
-      <span className="account-symbol" aria-hidden="true">✧</span>
+      <FoodRow />
+      <span className="account-symbol" aria-hidden="true">🔥</span>
       <p className="tag">Пульт ведущего</p>
-      <h1>Начнём ужин</h1>
+      <h1>Начнём <em>ужин</em></h1>
       <p className="subtitle">Создайте комнату, чтобы получить QR-код для гостей и открыть экран проектора.</p>
       <div className="host-actions">
         <button className="button primary" onClick={() => void create()} disabled={busy}>Создать комнату</button>
@@ -211,13 +216,13 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
     <Connection error={error} loading={!room} />
     {room && phase && <>
       <dl className="host-stats">
-        <div className="panel host-stat"><dt>Гостей в комнате</dt><dd>{room.count}<span> / {MAX_PLAYERS}</span></dd></div>
-        <div className="panel host-stat"><dt>Цель раунда</dt><dd>{phase === 'lobby' && validTarget ? target : room.target}<span> тапов</span></dd></div>
-        <div className="panel host-stat"><dt>Шашлыков готово</dt><dd>{room.finished}</dd></div>
+        <div className="panel host-stat"><span className="stat-icon" aria-hidden="true">👥</span><dt>Гостей в комнате</dt><dd>{room.count}<span> / {MAX_PLAYERS}</span></dd></div>
+        <div className="panel host-stat"><span className="stat-icon" aria-hidden="true">🎯</span><dt>Цель раунда</dt><dd>{phase === 'lobby' && validTarget ? target : room.target}<span> тапов</span></dd></div>
+        <div className="panel host-stat"><span className="stat-icon" aria-hidden="true">🍖</span><dt>Шашлыков готово</dt><dd>{room.finished}</dd></div>
       </dl>
       <div className="host-grid">
         <section className="panel host-invite">
-          <h2>Приглашение гостей</h2>
+          <h2><span aria-hidden="true">📲</span> Приглашение гостей</h2>
           <p className="muted">Гости могут отсканировать QR-код или открыть ссылку.</p>
           <Invite code={room.code} showCode={false} />
         </section>
@@ -231,6 +236,10 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
               <label htmlFor="round-target">Тапов до победы</label>
               <input id="round-target" type="number" inputMode="numeric" min={1} max={MAX_TARGET} step={1} required
                 value={targetInput} onChange={event => setTargetDraft(event.target.value)} />
+              <div className="target-presets" role="group" aria-label="Быстрый выбор цели">
+                {[50, 100, 150, 300].map(value => <button key={value} type="button" aria-pressed={target === value}
+                  onClick={() => setTargetDraft(String(value))}>{value}</button>)}
+              </div>
               <button className="button primary" disabled={busy || Boolean(error) || room.count === 0 || !validTarget}>Начать раунд</button>
               {room.count === 0 && <p className="muted">Старт доступен, когда подключится первый гость.</p>}
             </form>}
@@ -241,10 +250,10 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
             {failure && <p className="notice" role="alert">{failure}</p>}
           </section>
           <section className="panel host-roster">
-            <h2>{phase === 'lobby' ? 'Гости' : phase === 'finished' ? 'Результаты' : 'Ход раунда'}</h2>
+            <h2>{phase === 'lobby' ? '🧑‍🍳 Гости' : phase === 'finished' ? '🏆 Результаты' : '🔥 Ход раунда'}</h2>
             {phase === 'lobby'
               ? room.count ? <ul className="guest-list">{room.players.map(player => <li key={player.id}>
-                  <span>{player.name}</span>
+                  <span><span className="chip-avatar" aria-hidden="true">{avatar(player.id)}</span>{player.name}</span>
                   <button className="remove-player" type="button" aria-label={'Удалить ' + player.name} disabled={busy || Boolean(error)}
                     onClick={() => void removePlayer(player)}>Удалить</button>
                 </li>)}</ul>
@@ -272,67 +281,94 @@ function Screen({ code }: { code: string }) {
   const resultPlayers = room?.results ?? [];
   const winner = resultPlayers.some(player => player.place === 1);
   const sound = useGameAudio(phase, seconds, winner);
+  const best = room ? Math.max(0, ...room.leaders.map(player => player.taps)) : 0;
   return <Layout mode={phase === "lobby" ? "screen-lobby" : "screen"}>
     <Connection error={error} loading={!room} />
     {room && phase === 'lobby' && <div className="lobby-split">
       <section className="cover lobby-cover"><div className="cover-copy">
         <h1 className="game-title">Новогодний <em>Ужин</em></h1>
-        <p className="subtitle">Сканируйте QR-код и присоединяйтесь!</p>
+        <p className="subtitle">Сканируйте QR-код и присоединяйтесь! Кто первым дожарит шашлык, тот накроет праздничный стол.</p>
         <div className="lobby-actions">
-          <div className="pill"><b>{room.count}</b> / {MAX_PLAYERS} игроков</div>
+          <div className="pill pill-hot"><b>{room.count}</b> / {MAX_PLAYERS} игроков</div>
+          <div className="pill"><b>{room.target}</b> тапов до победы</div>
           <SoundButton enabled={sound.enabled} toggle={sound.toggle} />
         </div>
+        <FeastTable />
       </div></section>
       <div className="panel lobby-invite"><Invite code={code} /></div>
     </div>}
     {room && (phase === 'countdown' || phase === 'playing') && <section className="live-screen">
       <header className="live-heading">
-        <div><p className="tag">Комната {code}</p><h1>{seconds ? 'Готовимся' : 'Жарим шашлык'}</h1></div>
+        <div><p className="tag">Комната {code}</p><h1>{seconds ? 'Готовимся' : <>Жарим <em>шашлык</em></>}</h1></div>
         <div className="live-actions">
-          <div className="pill live-count"><b>{room.target}</b> тапов до победы</div>
+          <div className="pill pill-hot live-count"><b>{room.target}</b> тапов до победы</div>
+          <div className="pill"><b>{room.count}</b> у мангалов</div>
           <SoundButton enabled={sound.enabled} toggle={sound.toggle} />
         </div>
       </header>
       <div className="live-board">
         <CookingStage players={room.leaders} target={room.target} active={phase === 'playing'} />
         <section className="standings-panel panel" aria-label="Лидеры раунда">
-          <h2>Лидеры</h2>
+          <h2><span aria-hidden="true">🏁</span> Лидеры</h2>
           <div className="leaders">
-            {room.leaders.map((player, index) => <article className="leader" key={player.id}>
-              <span className="leader-place">{player.place ?? index + 1}</span>
-              <div className="leader-info">
-                <strong>{player.name}</strong>
-                <small>{player.taps} / {room.target} · {doneness(player.taps, room.target)}</small>
-              </div>
-              <Skewer taps={player.taps} target={room.target} mini />
-            </article>)}
+            {room.leaders.map((player, index) => {
+              const rank = player.place ?? index + 1;
+              return <article className="leader" data-rank={rank} key={player.id}>
+                <span className="leader-place">{rank}</span>
+                <span className="leader-avatar" aria-hidden="true">{avatar(player.id)}</span>
+                <div className="leader-info">
+                  <strong>{player.name}</strong>
+                  <div className="lane" aria-hidden="true"><i style={{ width: Math.min(100, player.taps / room.target * 100) + '%' }} /></div>
+                  <small>{player.taps} / {room.target} · {doneness(player.taps, room.target)}</small>
+                </div>
+                <Skewer taps={player.taps} target={room.target} mini />
+              </article>;
+            })}
+            {room.leaders.length === 0 && <p className="muted">Ждём первых тапов…</p>}
           </div>
         </section>
       </div>
-      {(seconds > 0 || cheer) && <div className="countdown" role="status">{seconds || 'ЖАРИМ!'}</div>}
+      <section className="panel live-feast"><FeastTable fill={best / room.target} caption /></section>
+      {(seconds > 0 || cheer) && <div className="countdown" role="status">
+        <span key={seconds || 'go'}>{seconds || 'ЖАРИМ!'}</span>
+        {cheer && <FoodRain count={24} />}
+      </div>}
     </section>}
+    {room && phase === 'finished' && winner && <FoodRain key={'rain:' + room.roundId} count={36} />}
     {room && phase === 'finished' && <section className="awards" key={room.roundId} data-victory={winner}>
       <Garland />
-      {winner && <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) =>
-        <i key={i} style={{ left: (i * 37 % 98) + '%', animationDelay: i % 7 * 0.12 + 's' }} />)}</div>}
       <div className="awards-heading">
-        <h1>{winner ? 'Победители' : 'Итоги раунда'}</h1>
+        <h1>{winner ? <>Победители <em>ужина</em></> : 'Итоги раунда'}</h1>
         <SoundButton enabled={sound.enabled} toggle={sound.toggle} />
       </div>
       {winner ? <div className="podium">
         {resultPlayers.slice(0, 3).map((player, index) => {
           const place = index + 1;
           return <article className={'panel medal medal-' + place} key={player.id} aria-label={place + '-е место'}>
-            <span className="place">{place}</span><h2>{player.name}</h2>
-            <Skewer taps={player.taps} target={room.target} /><p>{player.taps} / {room.target} тапов</p>
+            {place === 1 && <span className="crown" aria-hidden="true">👑</span>}
+            <span className="place">{place}</span>
+            <span className="medal-avatar" aria-hidden="true">{avatar(player.id)}</span>
+            <h2>{player.name}</h2>
+            <div className="plate"><Skewer taps={player.taps} target={room.target} /></div>
+            <p>{player.taps} / {room.target} тапов</p>
           </article>;
         })}
       </div> : <p className="subtitle">В этом раунде никто не достиг цели.</p>}
+      {winner && <div className="panel awards-feast"><FeastTable /></div>}
       <section className="panel table-details"><h2>Итоговая таблица</h2>
         <Results players={resultPlayers} target={room.target} />
       </section>
     </section>}
   </Layout>;
+}
+
+type Burst = { id: number; x: number; y: number; icon: string; drift: number };
+
+function heatLabel(heat: number) {
+  if (heat >= 9) return 'ОГОНЬ!';
+  if (heat >= 6) return 'Жара!';
+  if (heat >= 3) return 'Разгорается';
+  return 'Угли';
 }
 
 function GuestRound({ session, snapshot, phase, seconds, cheer, connected, onFinish, refresh }: {
@@ -345,6 +381,20 @@ function GuestRound({ session, snapshot, phase, seconds, cheer, connected, onFin
   const [results, setResults] = useState<ScreenSnapshot>();
   const [resultsError, setResultsError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const [heat, setHeat] = useState(0);
+  const burstId = useRef(0);
+  const tapTimes = useRef<number[]>([]);
+
+  useEffect(() => {
+    if (!heat) return;
+    const timer = window.setTimeout(() => {
+      const now = performance.now();
+      tapTimes.current = tapTimes.current.filter(time => now - time < 1000);
+      setHeat(tapTimes.current.length);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [heat]);
 
   async function loadResults() {
     setLoading(true);
@@ -358,30 +408,57 @@ function GuestRound({ session, snapshot, phase, seconds, cheer, connected, onFin
   const ended = phase === 'finished';
   const done = place !== null;
   const playable = phase === 'playing' && local < target && !done;
+  const stage = doneness(local, target);
+  const mascot = avatar(snapshot.player.id);
   const title = waiting ? 'Вы в игре!' : done ? 'Шашлык готов!' : ended ? 'Раунд завершён' : 'Жарь шашлык!';
   const hint = waiting ? 'Ждём, когда ведущий начнёт раунд' : done ? 'Ваше место — ' + place
-    : ended ? 'Не закончил · ' + doneness(local, target).toLowerCase()
+    : ended ? 'Не закончил · ' + stage.toLowerCase()
     : seconds ? 'Приготовьтесь тапать' : local === target ? 'Подтверждаем результат…' : 'Можно тапать двумя пальцами';
-  const registerTap = () => { if (playable && tap()) sound.tap(); };
-  return <div className="guest-round">
-    <p className="tag guest-name">{snapshot.player.name} · {session.code}</p>
+
+  function registerTap(x = 50, y = 42) {
+    if (!playable || !tap()) return;
+    sound.tap();
+    const now = performance.now();
+    tapTimes.current = [...tapTimes.current.filter(time => now - time < 1000), now];
+    setHeat(tapTimes.current.length);
+    const id = ++burstId.current;
+    setBursts(list => [...list.slice(-11), { id, x, y, icon: TAP_FOODS[id % TAP_FOODS.length], drift: (id * 37 % 70) - 35 }]);
+  }
+
+  function pointerTap(event: PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    registerTap((event.clientX - box.left) / box.width * 100, (event.clientY - box.top) / box.height * 100);
+  }
+
+  return <>{done && <FoodRain count={place === 1 ? 30 : 16} />}<div className="guest-round" data-phase={phase} data-done={done}>
+    <p className="tag guest-name"><span className="guest-mascot" aria-hidden="true">{mascot}</span> {snapshot.player.name} · {session.code}</p>
     <h1>{title}</h1>
     {(!connected || offline) && <p className="notice" role="status">Переподключаемся…</p>}
-    <div className={'guest-counter' + (waiting ? ' is-hidden' : '')}><strong>{local}</strong> / {target}</div>
-    <button className="tap-area" type="button" aria-disabled={!playable}
-      onPointerDown={event => {
-        if (event.pointerType === 'mouse' && event.button !== 0) return;
-        registerTap();
-      }}
+    {waiting ? <p className="guest-mascot-note">Ваш талисман на мангале: <span aria-hidden="true">{mascot}</span></p>
+      : <div className="guest-counter"><strong key={local}>{local}</strong> / {target}</div>}
+    <button className="tap-area" type="button" aria-disabled={!playable} data-heat={heat >= 9 ? 3 : heat >= 6 ? 2 : heat >= 3 ? 1 : 0}
+      onPointerDown={pointerTap}
       onClick={event => { if (event.detail === 0) registerTap(); }}
       onContextMenu={event => { if (playable) event.preventDefault(); }}
       aria-label="Жарить шашлык">
+      {phase === 'playing' && !done && <span className="heat-meter" aria-hidden="true">
+        <span className="heat-label">🔥 {heatLabel(heat)}</span>
+        <span className="heat-bar"><i style={{ width: Math.min(100, heat / 12 * 100) + '%' }} /></span>
+      </span>}
+      {phase === 'playing' && local > 0 && !done && <span className="milestone" key={stage} aria-hidden="true">{stage}!</span>}
       <Skewer taps={local} target={target} />
       <div className="heat-flash" key={local} data-active={local > 0 && playable} />
-      <Grill active={phase === 'playing' && !done} />
-      {(seconds > 0 || cheer) && <span className="guest-countdown">{seconds || 'ЖАРИМ!'}</span>}
+      <Grill active={phase === 'playing' && !done} roast={local / target} />
+      {bursts.map(burst => <span className="tap-burst" key={burst.id} aria-hidden="true"
+        style={{ left: burst.x + '%', top: burst.y + '%', '--drift': burst.drift + 'px' } as React.CSSProperties}
+        onAnimationEnd={() => setBursts(list => list.filter(item => item.id !== burst.id))}>
+        <b>+1</b><span>{burst.icon}</span>
+      </span>)}
+      {(seconds > 0 || cheer) && <span className="guest-countdown" data-go={!seconds} key={seconds || 'go'}>{seconds || 'ЖАРИМ!'}</span>}
     </button>
-    {!waiting && <Progress taps={local} target={target} />}
+    {!waiting && <><Progress taps={local} target={target} /><DonenessSteps taps={local} target={target} /></>}
+    {!waiting && <FeastTable fill={local / target} caption />}
     <div className="guest-feedback">
       <p className="guest-hint" role="status">{hint}</p>
       <SoundButton enabled={sound.enabled} toggle={sound.toggle} />
@@ -390,7 +467,7 @@ function GuestRound({ session, snapshot, phase, seconds, cheer, connected, onFin
       ? <Results players={results.results ?? []} target={target} />
       : <button className="button secondary" disabled={loading} onClick={() => void loadResults()}>Итоговая таблица</button>)}
     {resultsError && <p className="notice">{resultsError}</p>}
-  </div>;
+  </div></>;
 }
 
 function Guest({ code }: { code: string }) {
@@ -424,6 +501,7 @@ function Guest({ code }: { code: string }) {
 
   return <Layout mode="guest">
     {!session ? <section className="panel join-panel">
+      <FoodRow items={['🍖', '🍊', '🥟', '🍇', '🍗']} />
       <p className="tag">Комната {code}</p><h1>Кто жарит?</h1>
       <form onSubmit={event => void join(event)}>
         <label htmlFor="name">Ваше имя</label>
@@ -442,9 +520,11 @@ function Home() {
   const [showIntro, setShowIntro] = useState(shouldShowIntro);
   if (showIntro) return <Intro onComplete={() => setShowIntro(false)} />;
   return <Layout mode="landing"><section className="panel home-menu">
-    <div className="menu-ornament" aria-hidden="true"><span>❄</span></div>
+    <FoodRow />
+    <div className="menu-ornament" aria-hidden="true"><span>🍖</span></div>
     <h1 className="game-title">Новогодний <em>Ужин</em></h1>
     <p className="subtitle">Кто первым приготовит шашлык к праздничному столу?</p>
+    <div className="home-skewer" aria-hidden="true"><Skewer taps={1} target={1} /></div>
     <div className="home-actions">
       <form onSubmit={event => { event.preventDefault(); location.assign('/join/' + code); }}>
         <label htmlFor="room-code">Код комнаты</label>
@@ -452,7 +532,7 @@ function Home() {
           <input id="room-code" placeholder="ABCDE" autoCapitalize="characters" autoComplete="off" spellCheck={false}
             maxLength={5} pattern="[A-Z2-9]{5}" required value={code}
             onChange={event => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))} />
-          <button className="button primary">Играть</button>
+          <button className="button primary">Играть 🔥</button>
         </div>
       </form>
       <a className="button secondary" href="/host">Войти ведущему <span aria-hidden="true">→</span></a>
