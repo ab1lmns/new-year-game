@@ -17,9 +17,11 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(linkError ? 'Ссылка недействительна или устарела. Попробуйте войти.' : '');
   const [awaitingEmail, setAwaitingEmail] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   function changeMode(signingUp: boolean) {
     setRegistration(signingUp);
+    setShowPassword(false);
     setAwaitingEmail(false);
     setFailure('');
   }
@@ -53,34 +55,37 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
   }
 
   if (awaitingEmail) return <section className="panel account-card">
-    <span className="account-symbol" aria-hidden="true">✧</span>
+    <div className="menu-ornament" aria-hidden="true"><span>✉</span></div>
     <h1>Проверьте почту</h1>
     <p className="subtitle" role="status">Откройте письмо на <strong>{email}</strong> и подтвердите адрес, чтобы войти.</p>
     <button className="button secondary" onClick={() => changeMode(false)}>Вернуться ко входу</button>
   </section>;
 
   return <section className="panel account-card">
-    <span className="account-symbol" aria-hidden="true">✧</span>
-    <p className="tag">Пульт ведущего</p>
-    <h1>{registration ? 'Создать аккаунт' : 'Вход администратора'}</h1>
+    <div className="menu-ornament" aria-hidden="true"><span>❄</span></div>
+    <h1>{registration ? 'Создать аккаунт' : 'Вход ведущего'}</h1>
     <p className="subtitle">{registration
-      ? 'Подтвердите email из письма, чтобы создавать свои комнаты.'
-      : 'Войдите, чтобы создать комнату и управлять игрой.'}</p>
+      ? 'Подтвердите почту, чтобы создавать комнаты.'
+      : 'Войдите, чтобы создать комнату и пригласить гостей.'}</p>
+    <div className="account-tabs" role="group" aria-label="Вход или регистрация">
+      <button type="button" aria-pressed={!registration} disabled={busy} onClick={() => changeMode(false)}>Вход</button>
+      <button type="button" aria-pressed={registration} disabled={busy} onClick={() => changeMode(true)}>Регистрация</button>
+    </div>
     <form key={String(registration)} onSubmit={event => void submit(event)}>
       <label htmlFor="admin-email">Email</label>
       <input id="admin-email" name="email" type="email" autoComplete="username" placeholder="name@example.com" value={email}
         onChange={event => setEmail(event.target.value)} required />
       <label htmlFor="admin-password">Пароль</label>
-      <input id="admin-password" name="password" type="password" autoComplete={registration ? 'new-password' : 'current-password'}
-        minLength={registration ? 8 : undefined} placeholder={registration ? 'Минимум 8 символов' : undefined} required />
+      <div className="password-field">
+        <input id="admin-password" name="password" type={showPassword ? 'text' : 'password'}
+          autoComplete={registration ? 'new-password' : 'current-password'} minLength={registration ? 8 : undefined}
+          placeholder={registration ? 'Минимум 8 символов' : undefined} required />
+        <button className="text-button" type="button" onClick={() => setShowPassword(value => !value)}>
+          {showPassword ? 'Скрыть' : 'Показать'}
+        </button>
+      </div>
       <button className="button primary" disabled={busy}>{registration ? 'Зарегистрироваться' : 'Войти'}</button>
     </form>
     {failure && <p className="notice" role="alert">{failure}</p>}
-    <div className="account-switch">
-      <span>{registration ? 'Уже есть аккаунт?' : 'Впервые здесь?'}</span>
-      <button className="text-button" type="button" disabled={busy} onClick={() => changeMode(!registration)}>
-        {registration ? 'Войти' : 'Создать аккаунт'}
-      </button>
-    </div>
   </section>;
 }

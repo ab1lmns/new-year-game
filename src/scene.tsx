@@ -9,8 +9,8 @@ const snow = Array.from({ length: 32 }, (_, i) => ({
   animationDelay: -(i % 8) + 's',
 }) as CSSProperties);
 
-export function Winter({ showcase = false }: { showcase?: boolean }) {
-  return <div className="winter" data-showcase={showcase} aria-hidden="true">
+export function Winter({ showcase = false, centered = false }: { showcase?: boolean; centered?: boolean }) {
+  return <div className="winter" data-showcase={showcase} data-centered={centered} aria-hidden="true">
     <div className="winter-glow" />
     {snow.map((style, i) => <span className="snow" style={style} key={i} />)}
   </div>;

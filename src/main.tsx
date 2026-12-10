@@ -24,8 +24,9 @@ function Brand() {
 }
 
 function Layout({ children, mode = '' }: { children: React.ReactNode; mode?: string }) {
+  const centered = mode === 'account' || mode === 'landing';
   return <>
-    <Winter showcase={mode === "landing" || mode === "screen-lobby"} />
+    <Winter showcase={mode === 'landing' || mode === 'screen-lobby'} centered={centered} />
     <div className={'layout ' + mode}>
       <header className="site-header"><Brand /></header>
       <main>{children}</main>
@@ -172,7 +173,7 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
   }
 
   if (!session || error instanceof ApiError && [403, 404].includes(error.status)) {
-    return <Layout mode="host"><section className="panel host-welcome">
+    return <Layout mode="account"><section className="panel host-welcome">
       <span className="account-symbol" aria-hidden="true">✧</span>
       <p className="tag">Пульт ведущего</p>
       <h1>Начнём ужин</h1>
@@ -420,21 +421,26 @@ function Home() {
   const [code, setCode] = useState('');
   const [showIntro, setShowIntro] = useState(shouldShowIntro);
   if (showIntro) return <Intro onComplete={() => setShowIntro(false)} />;
-  return <Layout mode="landing"><section className="cover"><div className="cover-copy">
+  return <Layout mode="landing"><section className="panel home-menu">
+    <div className="menu-ornament" aria-hidden="true"><span>❄</span></div>
     <h1 className="game-title">Новогодний <em>Ужин</em></h1>
     <p className="subtitle">Кто первым приготовит шашлык к праздничному столу?</p>
     <div className="home-actions">
       <form onSubmit={event => { event.preventDefault(); location.assign('/join/' + code); }}>
-        <input aria-label="Код комнаты" placeholder="Код комнаты" autoCapitalize="characters" maxLength={5} pattern="[A-Z2-9]{5}" required value={code}
-          onChange={event => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))} />
-        <button className="button primary">Играть</button>
+        <label htmlFor="room-code">Код комнаты</label>
+        <div className="home-join">
+          <input id="room-code" placeholder="ABCDE" autoCapitalize="characters" autoComplete="off" spellCheck={false}
+            maxLength={5} pattern="[A-Z2-9]{5}" required value={code}
+            onChange={event => setCode(event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))} />
+          <button className="button primary">Играть</button>
+        </div>
       </form>
-      <a className="button secondary" href="/host">Войти ведущему</a>
+      <a className="button secondary" href="/host">Войти ведущему <span aria-hidden="true">→</span></a>
     </div>
     <button className="text-button replay-intro" type="button" onClick={() => setShowIntro(true)}>
-      Смотреть интро
+      ▶ Смотреть интро
     </button>
-  </div></section></Layout>;
+  </section></Layout>;
 }
 
 const path = location.pathname.replace(/\/+$/, '');

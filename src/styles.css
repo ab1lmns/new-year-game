@@ -65,9 +65,19 @@ input::placeholder { color: #a9b8ac; }
 .cover-copy { max-width: 760px; padding: 38px 0 clamp(34px, 7vh, 70px); animation: arrive .56s ease-out both; }
 .cover .game-title { font-size: clamp(3.2rem, 9.4vw, 8.7rem); text-shadow: 0 5px 26px #0008; }
 .cover-copy .subtitle { max-width: 32ch; color: #f4eddf; line-height: 1.55; text-shadow: 0 1px 10px #000c; }
-.home-actions { display: flex; align-items: stretch; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
-.home-actions form { display: flex; align-items: stretch; gap: 8px; flex: 0 1 auto; }
-.home-actions input { width: 145px; }
+.home-menu {
+  width: min(100%, 575px); padding: clamp(21px, 4vw, 45px); text-align: center;
+  animation: arrive .48s ease-out both;
+}
+.home-menu .game-title { font-size: clamp(2.5rem, 8vw, 5.7rem); line-height: .94; }
+.home-menu .game-title em { margin-top: 3px; }
+.home-menu .subtitle { max-width: 31ch; margin: 15px auto 0; font-size: .99rem; line-height: 1.48; }
+.home-actions { display: grid; gap: 11px; max-width: 370px; margin: 23px auto 0; }
+.home-actions form { text-align: left; gap: 6px; }
+.home-join { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.home-join input { width: 100%; letter-spacing: .14em; }
+.home-actions > .button { gap: 9px; }
+.home-actions > .button span { color: var(--gold); }
 .head-row { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 16px; margin: clamp(20px, 4vh, 42px) 0 22px; }
 .host-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .host h1 { font-size: clamp(2.3rem, 5.6vw, 5.2rem); }
@@ -103,22 +113,64 @@ input::placeholder { color: #a9b8ac; }
 .host-roster .guest-list { margin-top: 12px; }
 .guest-list { list-style: none; display: flex; gap: 7px; flex-wrap: wrap; padding: 0; margin: 0; max-height: 25rem; overflow-y: auto; }
 .guest-list li { padding: 6px 11px; border: 1px solid var(--line); background: #10261c67; border-radius: 100px; overflow-wrap: anywhere; }
-.account main { display: grid; justify-items: start; }
+.account, .landing { display: grid; grid-template-rows: 66px 1fr; padding-bottom: 66px; }
+.account .site-header, .landing .site-header { min-height: 0; justify-content: center; gap: 17px; border-bottom: 0; }
+.account .site-header::before, .account .site-header::after,
+.landing .site-header::before, .landing .site-header::after {
+  content: ''; width: clamp(18px, 5vw, 70px); height: 1px; margin: 0;
+  background: linear-gradient(90deg, transparent, #e8bb6c79); animation: none;
+}
+.account .site-header::after, .landing .site-header::after { transform: rotate(180deg); }
+.account main, .landing main { display: grid; place-items: center; padding-block: 14px; }
+.account-card, .home-menu, .account .host-welcome {
+  position: relative; isolation: isolate;
+  background: radial-gradient(ellipse at 50% 0, #43604b80, transparent 53%), linear-gradient(155deg, #193b2fee, #13291ff7 65%, #2b2026ee);
+  border-color: #dfbc777a; box-shadow: 0 24px 83px #020b078c, inset 0 1px #f6ddb128;
+  backdrop-filter: blur(10px); border-radius: 23px;
+}
 .account-card {
-  width: min(100%, 475px); margin-block: clamp(24px, 7svh, 75px); padding: clamp(20px, 3.8vw, 42px);
-  animation: arrive .45s ease-out both;
+  width: min(100%, 465px); padding: clamp(20px, 3.1vw, 37px);
+  text-align: center; animation: arrive .43s ease-out both;
 }
-.account-card h1 { font-size: clamp(2.15rem, 5vw, 3.5rem); }
-.account-card .subtitle { font-size: .97rem; line-height: 1.5; margin: 12px 0 0; overflow-wrap: anywhere; }
-.account-symbol {
-  display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 14px;
-  border: 1px solid #e1b77988; border-radius: 50%; color: var(--gold); background: #7c344493; font-size: 1.6rem;
+.account .host-welcome { width: min(100%, 580px); margin: 0; text-align: center; }
+.account-card h1 { font-size: clamp(2rem, 4.8vw, 3.25rem); }
+.account-card .subtitle { font-size: .93rem; line-height: 1.5; margin: 9px 0 0; overflow-wrap: anywhere; }
+.menu-ornament { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px; }
+.menu-ornament::before, .menu-ornament::after {
+  content: ''; width: clamp(27px, 9vw, 66px); height: 1px; background: linear-gradient(90deg, transparent, #e9c779a6);
 }
-.account-card form { margin-top: 20px; }
-.account-card input + label { margin-top: 2px; }
-.account-card form .button, .account-card > .button, .account-actions { margin-top: 12px; }
-.account-actions, .account-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.account-switch { margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+.menu-ornament::after { transform: rotate(180deg); }
+.menu-ornament span, .account-symbol {
+  display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 auto;
+  border: 1px solid #efca86a3; border-radius: 50%; color: var(--gold); font-size: 1.5rem;
+  background: radial-gradient(circle at 40% 24%, #a25b64, #642f41 78%);
+  box-shadow: inset 0 0 0 3px #3c1d235e, 0 0 23px #ba634c36;
+}
+.account-symbol { margin: 0 auto 14px; }
+.account-tabs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin: 19px 0 0;
+  background: #10251bd9; border: 1px solid #d4b47b42; border-radius: 11px;
+}
+.account-tabs button {
+  min-height: 39px; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: .91rem; font-weight: 700;
+}
+.account-tabs button:hover:not(:disabled) { color: var(--gold); }
+.account-tabs button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #7a364d, #512837); border-color: #d18d8277; color: #fff1d5;
+}
+.account-card form { margin-top: 17px; text-align: left; gap: 7px; }
+.account-card form > label:not(:first-child) { margin-top: 4px; }
+.account-card form > .primary { margin-top: 6px; }
+.account-card > .button, .account-actions { margin-top: 16px; }
+.account-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.account .host-actions { justify-content: center; }
+.password-field { display: grid; position: relative; }
+.password-field input { padding-right: 91px; }
+.password-field .text-button {
+  position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+  font-size: .76rem; padding: 6px 2px;
+}
 .text-button {
   border: 0; padding: 2px 0; background: transparent; color: var(--gold); font-weight: 740;
   text-decoration: underline; text-underline-offset: 3px;
@@ -307,6 +359,10 @@ td small { display: block; min-width: 65px; }
   background: linear-gradient(90deg, #0a1a14e8, #101d1681 47%, #121d1714 79%),
     linear-gradient(0deg, #24151bf0, transparent 44%);
 }
+.winter[data-centered="true"]::before {
+  background: radial-gradient(ellipse at 50% 47%, #091d16b3 0%, #091b1377 43%, transparent 81%),
+    linear-gradient(0deg, #140e14bd, #14261e4a 52%, #0d1c1677);
+}
 .winter-glow {
   position: absolute; inset: 2% -4% -8%;
   background: radial-gradient(ellipse at 83% 27%, #ffb85642, transparent 40%),
@@ -403,9 +459,11 @@ td small { display: block; min-width: 65px; }
   .cover { min-height: calc(89svh - 62px); align-items: end; }
   .cover .game-title { font-size: clamp(2.65rem, 12vw, 4.8rem); }
   .cover-copy { padding: 12px 0 25px; }
-  .home-actions { gap: 8px; margin-top: 19px; }
-  .home-actions form { min-width: 0; }
-  .home-actions input { width: min(42vw, 145px); }
+  .account, .landing { grid-template-rows: 56px 1fr; padding-bottom: 40px; }
+  .account main, .landing main { padding-block: 9px; }
+  .account .site-header, .landing .site-header { min-height: 0; gap: 12px; }
+  .home-menu { text-wrap: balance; }
+  .home-actions { gap: 8px; margin-top: 18px; }
   .lobby-split { grid-template-columns: 1fr; }
   .lobby-cover { min-height: clamp(235px, 42svh, 350px); }
   .lobby-invite { max-width: 365px; width: 100%; justify-self: center; }
