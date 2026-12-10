@@ -73,3 +73,45 @@ test('лимит комнаты и данные проектора', () => {
   assert.equal(battle.screen(code).results, undefined);
   assert.equal(battle.guest(code, guests[0].token).player.taps, 0);
 });
+
+test('ведущий удаляет гостя из текущего раунда, не меняя завершённые результаты', () => {
+  let time = 1000;
+  const battle = createBattle(() => time);
+  const host = battle.create();
+  const { code } = host;
+  const a = battle.join(code, 'Алия');
+  const b = battle.join(code, 'Данияр');
+  const c = battle.join(code, 'Малика');
+  const otherHost = battle.create();
+  const otherGuest = battle.join(otherHost.code, 'Другой игрок');
+  const aId = battle.guest(code, a.token).player.id;
+  const bId = battle.guest(code, b.token).player.id;
+  const cId = battle.guest(code, c.token).player.id;
+  const otherId = battle.guest(otherHost.code, otherGuest.token).player.id;
+  const { roundId } = battle.host(code, host.token);
+
+  assert.throws(() => battle.kick(code, otherHost.token, roundId, aId), { status: 403 });
+  assert.equal(battle.kick(code, host.token, roundId, otherId).count, 3);
+  assert.equal(battle.kick(code, host.token, roundId, aId).count, 2);
+  assert.equal(battle.kick(code, host.token, roundId, aId).count, 2);
+  assert.throws(() => battle.guest(code, a.token), { status: 410 });
+  assert.throws(() => battle.join(code, 'Алия', a.token), { status: 410 });
+
+  time = battle.start(code, host.token, 300).startAt;
+  battle.score(code, b.token, roundId, 280);
+  assert.equal(battle.kick(code, host.token, roundId, bId).count, 1);
+  assert.throws(() => battle.score(code, b.token, roundId, 300), { status: 410 });
+  assert.equal(battle.score(code, c.token, roundId, 300).phase, 'finished');
+  assert.throws(() => battle.kick(code, host.token, roundId, cId), { status: 409 });
+  assert.deepEqual(battle.screen(code).results.map(player => player.name), ['Малика']);
+
+  const reset = battle.reset(code, host.token);
+  assert.equal(reset.count, 1);
+  assert.throws(() => battle.kick(code, host.token, roundId, cId), { status: 409 });
+  battle.join(code, 'Алия', a.token);
+  battle.kick(code, host.token, reset.roundId, cId);
+  const lastId = battle.host(code, host.token).players[0].id;
+  battle.start(code, host.token, 300);
+  assert.equal(battle.kick(code, host.token, reset.roundId, lastId).phase, 'finished');
+  assert.equal(battle.screen(code).count, 0);
+});

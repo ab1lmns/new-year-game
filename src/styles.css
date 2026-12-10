@@ -112,7 +112,16 @@ input::placeholder { color: #a9b8ac; }
 .controls .muted, .host-roster > .muted { margin-top: 9px; font-size: .88rem; }
 .host-roster .guest-list { margin-top: 12px; }
 .guest-list { list-style: none; display: flex; gap: 7px; flex-wrap: wrap; padding: 0; margin: 0; max-height: 25rem; overflow-y: auto; }
-.guest-list li { padding: 6px 11px; border: 1px solid var(--line); background: #10261c67; border-radius: 100px; overflow-wrap: anywhere; }
+.guest-list li {
+  display: flex; align-items: center; gap: 8px; max-width: 100%;
+  padding: 3px 5px 3px 11px; border: 1px solid var(--line);
+  background: #10261c67; border-radius: 100px; overflow-wrap: anywhere;
+}
+.remove-player {
+  min-height: 34px; padding: 4px 8px; background: #7e314038; border: 1px solid #d77f9c75;
+  color: #ffd5de; border-radius: 8px; font-size: .82rem; font-weight: 650;
+}
+.remove-player:hover:not(:disabled) { background: #a63c55a0; color: #fff5f8; }
 .account, .landing { display: grid; grid-template-rows: 66px 1fr; padding-bottom: 66px; }
 .account .site-header, .landing .site-header { min-height: 0; justify-content: center; gap: 17px; border-bottom: 0; }
 .account .site-header::before, .account .site-header::after,

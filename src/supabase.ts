@@ -87,6 +87,8 @@ export async function cloudRequest<T>(route: string, body: object | undefined, s
       return rpc<T>(guest, 'dinner_score', {
         p_code: code, p_round_id: data?.roundId, p_taps: data?.taps,
       }, signal);
+    case 'kick':
+      return rpc<T>(admin, 'dinner_kick', { p_code: code, p_round_id: data?.roundId, p_player_id: data?.playerId }, signal);
     case 'start':
     case 'end':
     case 'reset':

@@ -7,7 +7,7 @@ import { HostAuth } from './host-auth';
 import { prepareGameAudio, useGameAudio } from './game-audio';
 import { Intro, shouldShowIntro } from './intro';
 import { useGuestProgress } from './guest-progress';
-import { DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET, type GuestSnapshot, type HostSnapshot, type Phase, type ScreenSnapshot, type Session } from './protocol';
+import { DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET, type GuestSnapshot, type HostSnapshot, type Phase, type Player, type ScreenSnapshot, type Session } from './protocol';
 import { CookingStage, doneness, Garland, Grill, Progress, Results, Skewer, Winter } from './scene';
 import './styles.css';
 
@@ -140,6 +140,7 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
   const [targetDraft, setTargetDraft] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const [removeFailure, setRemoveFailure] = useState('');
   const { state, error, accept } = useRoom<HostSnapshot>(session && '/' + session.code + '/host', session?.token, 700);
   const { phase, seconds } = usePhase(state);
   const room = state?.snapshot;
@@ -159,6 +160,18 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
     finally { setBusy(false); }
   }
 
+  async function removePlayer(player: Player) {
+    if (!session || !room || busy || !window.confirm('Удалить игрока «' + player.name + '» из этого раунда?')) return;
+    setBusy(true);
+    setRemoveFailure('');
+    try {
+      accept(await api<HostSnapshot>('/' + session.code + '/kick', session.token, {
+        roundId: room.roundId, playerId: player.id,
+      }));
+    } catch (error) { setRemoveFailure(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
   async function change(action: 'start' | 'end' | 'reset') {
     if (!session || !room || (action === 'start' && !validTarget)) return;
     setBusy(true);
@@ -168,6 +181,7 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
         roundId: room.roundId, ...(action === 'start' && { target }),
       }));
       setTargetDraft(undefined);
+      setRemoveFailure('');
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -229,9 +243,15 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
           <section className="panel host-roster">
             <h2>{phase === 'lobby' ? 'Гости' : phase === 'finished' ? 'Результаты' : 'Ход раунда'}</h2>
             {phase === 'lobby'
-              ? room.count ? <ul className="guest-list">{room.players.map(player => <li key={player.id}>{player.name}</li>)}</ul>
+              ? room.count ? <ul className="guest-list">{room.players.map(player => <li key={player.id}>
+                  <span>{player.name}</span>
+                  <button className="remove-player" type="button" aria-label={'Удалить ' + player.name} disabled={busy || Boolean(error)}
+                    onClick={() => void removePlayer(player)}>Удалить</button>
+                </li>)}</ul>
                 : <p className="muted">Пока никто не подключился.</p>
-              : <Results players={room.players} target={room.target} live={phase !== 'finished'} />}
+              : <Results players={room.players} target={room.target} live={phase !== 'finished'}
+                  onRemove={phase !== 'finished' ? removePlayer : undefined} removeDisabled={busy || Boolean(error)} />}
+            {removeFailure && <p className="notice" role="alert">{removeFailure}</p>}
           </section>
         </div>
       </div>
@@ -383,8 +403,8 @@ function Guest({ code }: { code: string }) {
   const { phase, seconds, cheer } = usePhase(state);
 
   useEffect(() => {
-    if (!(error instanceof ApiError) || ![401, 404].includes(error.status)) return;
-    storeSession(key, null);
+    if (!(error instanceof ApiError) || ![401, 404, 410].includes(error.status)) return;
+    if (error.status !== 410) storeSession(key, null);
     setSession(null);
     setFailure(error.message);
   }, [error, key]);
@@ -395,7 +415,7 @@ function Guest({ code }: { code: string }) {
     setBusy(true);
     setFailure('');
     try {
-      const joined = await api<Session>('/' + code + '/join', undefined, { name });
+      const joined = await api<Session>('/' + code + '/join', getSession(key)?.token, { name });
       storeSession(key, joined);
       setSession(joined);
     } catch (error) { setFailure(errorText(error)); }

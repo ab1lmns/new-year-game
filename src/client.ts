@@ -87,7 +87,7 @@ export function useRoom<T extends Snapshot>(route: string | null, token: string 
         if (!controller.signal.aborted && started === revision.current) accept(snapshot);
       } catch (error) {
         if (!controller.signal.aborted && started === revision.current) setError(error);
-        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) stopped = true;
+        if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status)) stopped = true;
       } finally {
         running = false;
       }

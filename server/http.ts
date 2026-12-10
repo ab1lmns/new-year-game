@@ -36,7 +36,7 @@ export function createMiddleware(battle = createBattle()) {
         return send(200, { address: wifi?.address ?? null });
       }
       if (path === '/api/rooms' && req.method === 'POST') return send(201, battle.create());
-      const match = /^\/api\/rooms\/([A-Z2-9]{5})\/(screen|host|guest|join|start|end|reset|score)$/.exec(path);
+      const match = /^\/api\/rooms\/([A-Z2-9]{5})\/(screen|host|guest|join|start|end|reset|score|kick)$/.exec(path);
       if (!match) throw new BattleError(404, 'Страница не найдена');
 
       const [, code, action] = match;
@@ -47,10 +47,14 @@ export function createMiddleware(battle = createBattle()) {
         if (action === 'guest') return send(200, battle.guest(code, token));
       }
       if (req.method === 'POST') {
-        if (action === 'join') return send(201, battle.join(code, (await readBody(req)).name));
+        if (action === 'join') return send(201, battle.join(code, (await readBody(req)).name, token));
         if (action === 'start') return send(200, battle.start(code, token, (await readBody(req)).target));
         if (action === 'end') return send(200, battle.end(code, token));
         if (action === 'reset') return send(200, battle.reset(code, token));
+        if (action === 'kick') {
+          const { playerId, roundId } = await readBody(req);
+          return send(200, battle.kick(code, token, roundId, playerId));
+        }
         if (action === 'score') {
           const { roundId, taps } = await readBody(req);
           return send(200, battle.score(code, token, roundId, taps));

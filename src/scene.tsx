@@ -75,16 +75,21 @@ export function Progress({ taps, target }: { taps: number; target: number }) {
   return <progress className="progress" value={taps} max={target} aria-label="Прожарка" />;
 }
 
-export function Results({ players, target, live = false }: { players: Player[]; target: number; live?: boolean }) {
+export function Results({ players, target, live = false, onRemove, removeDisabled = false }: {
+  players: Player[]; target: number; live?: boolean;
+  onRemove?: (player: Player) => void; removeDisabled?: boolean;
+}) {
   const ranked = !live && players.some(player => player.place !== null);
   return <div className="result-table">
     <table>
-      <thead><tr><th>Место</th><th>Игрок</th><th>Тапы</th><th>Прожарка</th></tr></thead>
+      <thead><tr><th>Место</th><th>Игрок</th><th>Тапы</th><th>Прожарка</th>{onRemove && <th>Действия</th>}</tr></thead>
       <tbody>{players.map((player, index) => <tr key={player.id}>
         <td>{player.place ?? (ranked ? index + 1 : '—')}</td><td>{player.name}</td><td>{player.taps} / {target}</td>
         <td><Skewer taps={player.taps} target={target} mini />
           <small>{player.place ? 'Готов' : live ? doneness(player.taps, target) : 'Не закончил · ' + doneness(player.taps, target).toLowerCase()}</small>
         </td>
+        {onRemove && <td><button className="remove-player" type="button" aria-label={'Удалить ' + player.name}
+          disabled={removeDisabled} onClick={() => onRemove(player)}>Удалить</button></td>}
       </tr>)}</tbody>
     </table>
   </div>;

@@ -14,6 +14,7 @@ type Room = {
   ended: boolean;
   finished: number;
   guests: Map<string, Player>;
+  removed: Set<string>;
 };
 
 export class BattleError extends Error {
@@ -43,7 +44,10 @@ export function createBattle(now = Date.now) {
 
   function guestFor(room: Room, token: string) {
     const player = room.guests.get(token);
-    if (!player) throw new BattleError(401, 'Войдите в комнату снова');
+    if (!player) {
+      if (room.removed.has(token)) throw new BattleError(410, 'Ведущий удалил вас из раунда');
+      throw new BattleError(401, 'Войдите в комнату снова');
+    }
     return player;
   }
 
@@ -82,20 +86,23 @@ export function createBattle(now = Date.now) {
       const token = randomBytes(24).toString('base64url');
       rooms.set(code, {
         code, hostToken: token, roundId: randomUUID(), target: DEFAULT_TARGET,
-        startAt: null, ended: false, finished: 0, guests: new Map(),
+        startAt: null, ended: false, finished: 0, guests: new Map(), removed: new Set(),
       });
       return { code, token };
     },
 
-    join(code: string, input: unknown): Session {
+    join(code: string, input: unknown, token?: string): Session {
       const room = roomFor(code);
+      if (token && room.removed.has(token)) {
+        throw new BattleError(410, 'Ведущий удалил вас из раунда. Дождитесь нового раунда');
+      }
       if (room.guests.size >= MAX_PLAYERS) throw new BattleError(409, 'Все 200 мест заняты');
       if (room.startAt !== null) throw new BattleError(409, 'Раунд уже начался. Дождитесь нового раунда');
       const name = typeof input === 'string' ? input.trim().replace(/\s+/g, ' ') : '';
       if (!name || name.length > 32) throw new BattleError(400, 'Введите имя длиной до 32 символов');
-      const token = randomBytes(24).toString('base64url');
-      room.guests.set(token, { id: randomUUID(), name, taps: 0, place: null });
-      return { code, token };
+      const guestToken = randomBytes(24).toString('base64url');
+      room.guests.set(guestToken, { id: randomUUID(), name, taps: 0, place: null });
+      return { code, token: guestToken };
     },
 
     screen(code: string): ScreenSnapshot {
@@ -131,6 +138,20 @@ export function createBattle(now = Date.now) {
       return hostSnapshot(room);
     },
 
+    kick(code: string, token: string, roundId: unknown, playerId: unknown) {
+      const room = hostFor(code, token);
+      if (room.roundId !== roundId) throw new BattleError(409, 'Раунд сменился');
+      if (room.ended) throw new BattleError(409, 'Удалить игрока можно после начала нового раунда');
+      for (const [guestToken, player] of room.guests) {
+        if (player.id !== playerId) continue;
+        room.guests.delete(guestToken);
+        room.removed.add(guestToken);
+        if (room.startAt !== null && room.guests.size === 0) room.ended = true;
+        return hostSnapshot(room);
+      }
+      return hostSnapshot(room);
+    },
+
     end(code: string, token: string) {
       const room = hostFor(code, token);
       if (room.startAt === null) throw new BattleError(409, 'Раунд ещё не начался');
@@ -145,6 +166,7 @@ export function createBattle(now = Date.now) {
       room.startAt = null;
       room.ended = false;
       room.finished = 0;
+      room.removed.clear();
       for (const player of room.guests.values()) {
         player.taps = 0;
         player.place = null;

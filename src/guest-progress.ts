@@ -46,7 +46,7 @@ export function useGuestProgress(
       else accepted = true;
     } catch (error) {
       if (!controller.signal.aborted) {
-        if (error instanceof ApiError && error.status === 409) refresh();
+        if (error instanceof ApiError && [409, 410].includes(error.status)) refresh();
         else setOffline(true);
       }
     } finally {
