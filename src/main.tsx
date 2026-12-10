@@ -122,9 +122,9 @@ function CloudHost() {
   if (access.allowed) return <Host key={userId} sessionKey={hostKey + ':' + userId} />;
   return <Layout mode="account"><section className="panel account-card">
     <span className="account-symbol" aria-hidden="true">✧</span>
-    <h1>{access.error ? 'Проверка доступа' : 'Аккаунт готов'}</h1>
+    <h1>{access.error ? 'Проверка доступа' : 'Подтвердите email'}</h1>
     {access.error ? <Connection error={access.error} />
-      : <p className="subtitle">Для создания комнат нужны права администратора.</p>}
+      : <p className="subtitle">Для создания комнат войдите с подтверждённым email.</p>}
     <div className="account-actions">
       <button className="button primary" onClick={() => setRetry(value => value + 1)}>Проверить доступ</button>
       <button className="button secondary" onClick={() => void adminClient!.auth.signOut({ scope: 'local' })}>Выйти</button>

@@ -46,23 +46,19 @@ npm run test:load -- http://localhost:4173
 
 ### Настройки проекта
 
-1. В **Authentication → Providers** включите Email и **Allow anonymous sign-ins**. Администратор вводит email и пароль на `/host`. Гости на `/join/:code` вводят только имя. Приложение сохраняет анонимную сессию в браузере.
-2. В **Authentication → Users** нажмите **Add user → Create new user**, введите email и пароль администратора и отметьте **Auto Confirm User**. [Настройки Auth](https://supabase.com/docs/guides/auth/general-configuration), [анонимный вход](https://supabase.com/docs/guides/auth/auth-anonymous)
+1. В **Authentication → Sign In / Providers** включите **Email**, **Allow new users to sign up**, **Confirm email** и **Allow anonymous sign-ins**.
+2. В **Authentication → URL Configuration → Redirect URLs** добавьте точный адрес `https://ваш-домен/host` и адрес локального пульта, если проверяете регистрацию локально. Для доставки подтверждений на произвольные адреса настройте **Custom SMTP**. Встроенная почта Supabase отправляет письма только участникам команды проекта. [Подтверждение по email](https://supabase.com/docs/reference/javascript/auth-signup), [настройка SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 3. Для общего Wi-Fi в **Authentication → Rate Limits** увеличьте лимит анонимных входов с одного IP до 200 с запасом на повторные попытки. По умолчанию лимит составляет 30 новых сессий в час с одного IP. Прогоняйте нагрузочный сценарий на отдельном тестовом проекте, чтобы не расходовать этот лимит перед мероприятием. [Лимиты Auth](https://supabase.com/docs/guides/auth/rate-limits)
 
-### Миграция и доступ администратора
+### Миграции и создание комнат
 
-Откройте **SQL Editor → New query**, вставьте целиком файл [supabase/migrations/202612100001_dinner.sql](supabase/migrations/202612100001_dinner.sql) и выполните один раз. Миграция создаёт таблицы, ограничивает доступ к ним, добавляет RPC и публикует служебные изменения комнаты в Realtime.
+Откройте **SQL Editor → New query** и выполните миграции по порядку, пропуская уже применённые:
 
-Затем откройте [supabase/grant-admin.sql](supabase/grant-admin.sql), скопируйте его в новый запрос SQL Editor, замените `admin@example.invalid` в строке с `v_email` на email созданной учётной записи и нажмите **Run**. Повторный запуск для того же аккаунта безопасен. В код проекта и SQL Editor пароль вводить не нужно.
+1. [202612100001_dinner.sql](supabase/migrations/202612100001_dinner.sql)
+2. [202612100002_admin_access.sql](supabase/migrations/202612100002_admin_access.sql)
+3. [202612100003_email_hosts.sql](supabase/migrations/202612100003_email_hosts.sql)
 
-Войти по email может существующий пользователь Supabase, но создать комнату способен только пользователь из этого списка. Запускать и завершать раунд, а также менять настройки может только администратор, создавший комнату. Пароль администратора используется только на странице входа. [Вход по паролю](https://supabase.com/docs/guides/auth/passwords)
-
-### Регистрация на сайте
-
-На странице `/host` есть кнопка «Создать аккаунт». В Supabase включите **Allow new users to sign up** и **Confirm email**. В **Authentication → URL Configuration → Redirect URLs** добавьте точный адрес `https://ваш-домен/host` и адрес локального пульта, если проверяете регистрацию локально. Для доставки подтверждений на произвольные адреса настройте **Custom SMTP**. Встроенная почта Supabase отправляет письма только участникам команды проекта. [Подтверждение по email](https://supabase.com/docs/reference/javascript/auth-signup), [настройка SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
-
-После основной миграции примените [202612100002_admin_access.sql](supabase/migrations/202612100002_admin_access.sql), чтобы пульт мог показывать статус доступа до создания комнаты. После подтверждения email выдайте зарегистрированному пользователю права через `grant-admin.sql`. Гости по-прежнему входят по QR или коду комнаты, указывая только имя.
+На странице `/host` новый ведущий нажимает «Создать аккаунт» и подтверждает email. Любой аккаунт с подтверждённым email может создавать свои комнаты без ручной выдачи прав. Запускать и завершать раунд, а также менять настройки может только создатель соответствующей комнаты. Гостям достаточно указать имя при входе по QR-коду или коду комнаты.
 
 ### Переменные и запуск
 

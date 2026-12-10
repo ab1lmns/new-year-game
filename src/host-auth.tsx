@@ -64,7 +64,7 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
     <p className="tag">Пульт ведущего</p>
     <h1>{registration ? 'Создать аккаунт' : 'Вход администратора'}</h1>
     <p className="subtitle">{registration
-      ? 'Укажите email, к которому у вас есть доступ. Права ведущего выдаются после регистрации.'
+      ? 'Подтвердите email из письма, чтобы создавать свои комнаты.'
       : 'Войдите, чтобы создать комнату и управлять игрой.'}</p>
     <form key={String(registration)} onSubmit={event => void submit(event)}>
       <label htmlFor="admin-email">Email</label>
