@@ -22,17 +22,11 @@ export function Garland() {
   </div>;
 }
 
-const raw = [207, 110, 104];
-const cooked = [151, 70, 29];
-
 export function Skewer({ taps = 0, target = 150, mini = false }: { taps?: number; target?: number; mini?: boolean }) {
   const fraction = Math.min(1, taps / target);
-  const color = raw.map((component, i) => Math.round(component + (cooked[i] - component) * fraction)).join(', ');
   return <div className={'skewer' + (mini ? ' skewer-mini' : '')} aria-hidden="true"
-    style={{ '--meat': 'rgb(' + color + ')', '--sear': fraction } as CSSProperties}>
-    <div className="skewer-rod" />
-    <div className="skewer-pieces"><i /><b /><i /><b /><i /><b /><i /></div>
-    <div className="skewer-handle" />
+    style={{ '--rawness': 1 - fraction } as CSSProperties}>
+    <img src="/images/shashlik-skewer.webp" alt="" draggable="false" />
   </div>;
 }
 
@@ -82,11 +76,12 @@ export function Progress({ taps, target }: { taps: number; target: number }) {
 }
 
 export function Results({ players, target, live = false }: { players: Player[]; target: number; live?: boolean }) {
+  const ranked = !live && players.some(player => player.place !== null);
   return <div className="result-table">
     <table>
       <thead><tr><th>Место</th><th>Игрок</th><th>Тапы</th><th>Прожарка</th></tr></thead>
-      <tbody>{players.map(player => <tr key={player.id}>
-        <td>{player.place ?? '—'}</td><td>{player.name}</td><td>{player.taps} / {target}</td>
+      <tbody>{players.map((player, index) => <tr key={player.id}>
+        <td>{player.place ?? (ranked ? index + 1 : '—')}</td><td>{player.name}</td><td>{player.taps} / {target}</td>
         <td><Skewer taps={player.taps} target={target} mini />
           <small>{player.place ? 'Готов' : live ? doneness(player.taps, target) : 'Не закончил · ' + doneness(player.taps, target).toLowerCase()}</small>
         </td>

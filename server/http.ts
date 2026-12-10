@@ -48,7 +48,7 @@ export function createMiddleware(battle = createBattle()) {
       }
       if (req.method === 'POST') {
         if (action === 'join') return send(201, battle.join(code, (await readBody(req)).name));
-        if (action === 'start') return send(200, battle.start(code, token, (await readBody(req)).target));
+        if (action === 'start') return send(200, battle.start(code, token));
         if (action === 'end') return send(200, battle.end(code, token));
         if (action === 'reset') return send(200, battle.reset(code, token));
         if (action === 'score') {

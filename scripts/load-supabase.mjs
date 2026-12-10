@@ -55,7 +55,7 @@ const round = { ...room, p_round_id: lobby.roundId };
 const started = await rpc(admin, 'dinner_round', { ...round, p_action: 'start', p_target: 150 });
 await delay(started.startAt - started.serverNow + 80);
 
-const places = await Promise.all(entrants.map(async ({ guest }, index) => {
+await Promise.all(entrants.map(async ({ guest }, index) => {
   const score = taps => rpc(guest, 'dinner_score', { ...round, p_taps: taps });
   await delay(index % 15 * 18);
   for (const taps of [30, 60, 90, 120]) {
@@ -66,15 +66,21 @@ const places = await Promise.all(entrants.map(async ({ guest }, index) => {
     }
     await delay(300);
   }
-  const final = await score(150);
-  assert.equal((await score(150)).player.place, final.player.place);
-  return final.player.place;
 }));
-assert.deepEqual(places.sort((a, b) => a - b), Array.from({ length: 200 }, (_, index) => index + 1));
+const finishes = await Promise.all(entrants.map(async ({ guest }) => ({
+  guest, ...await guest.rpc('dinner_score', { ...round, p_taps: 150 }).abortSignal(AbortSignal.timeout(15000)),
+})));
+const winners = finishes.filter(result => result.status === 200);
+assert.equal(winners.length, 1);
+assert.equal(winners[0].data.player.place, 1);
+assert.equal(finishes.filter(result => result.status === 409).length, 199);
+const repeat = await rpc(winners[0].guest, 'dinner_score', { ...round, p_taps: 150 });
+assert.equal(repeat.player.place, 1);
 const results = await rpc(admin, 'dinner_read', { ...room, p_view: 'screen' });
 assert.equal(results.phase, 'finished');
 assert.equal(results.results.length, 200);
 assert.equal(results.leaders.length, 10);
+assert.ok(results.results.slice(1).every(player => player.taps === 120 && player.place === null));
 await rpc(admin, 'dinner_round', { ...round, p_action: 'reset' });
 await rpc(entrants[0].guest, 'dinner_score', { ...round, p_taps: 150 }, 409);
-console.log('Supabase: 200 игроков, один гость сверх лимита отклонён, места уникальны.');
+console.log('Supabase: 200 игроков, один гость сверх лимита отклонён, один победитель, счёт остальных заморожен.');

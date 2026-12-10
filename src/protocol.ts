@@ -1,6 +1,5 @@
 export const DEFAULT_TARGET = 150;
 export const MAX_PLAYERS = 200;
-export const MAX_TARGET = 1000;
 export const COUNTDOWN_MS = 3000;
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'finished';

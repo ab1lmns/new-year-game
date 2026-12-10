@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  COUNTDOWN_MS, DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET,
+  COUNTDOWN_MS, DEFAULT_TARGET, MAX_PLAYERS,
   type GuestSnapshot, type HostSnapshot, type Player, type ScreenSnapshot,
   type Session, type Snapshot,
 } from '../src/protocol.ts';
@@ -61,7 +61,7 @@ export function createBattle(now = Date.now) {
   function ordered(room: Room) {
     return Array.from(room.guests.values(), player => ({ ...player })).sort((a, b) =>
       (a.place ?? Infinity) === (b.place ?? Infinity)
-        ? b.taps - a.taps
+        ? b.taps - a.taps || a.id.localeCompare(b.id)
         : (a.place ?? Infinity) - (b.place ?? Infinity));
   }
 
@@ -117,15 +117,11 @@ export function createBattle(now = Date.now) {
       return guestSnapshot(room, guestFor(room, token));
     },
 
-    start(code: string, token: string, target: unknown) {
+    start(code: string, token: string) {
       const room = hostFor(code, token);
       if (room.startAt !== null || room.guests.size === 0) {
         throw new BattleError(409, 'Для старта нужен хотя бы один гость в лобби');
       }
-      if (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > MAX_TARGET) {
-        throw new BattleError(400, 'Укажите цель от 1 до 1000');
-      }
-      room.target = target;
       room.startAt = now() + COUNTDOWN_MS;
       return hostSnapshot(room);
     },
@@ -164,7 +160,7 @@ export function createBattle(now = Date.now) {
       player.taps = Math.max(player.taps, taps);
       if (player.taps === room.target) {
         player.place = ++room.finished;
-        room.ended = room.finished === room.guests.size;
+        room.ended = true;
       }
       return guestSnapshot(room, player);
     },
