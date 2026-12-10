@@ -45,9 +45,14 @@ export function useRoom<T extends Snapshot>(route: string | null, token: string 
   const [state, setState] = useState<{ snapshot: T; receivedAt: number }>();
   const [error, setError] = useState<unknown>();
   const revision = useRef(0);
+  const phase = useRef<Snapshot['phase']>(undefined);
+  const requestRefresh = useRef<() => void>(undefined);
+
+  const refresh = useCallback(() => requestRefresh.current?.(), []);
 
   const accept = useCallback((snapshot: T) => {
     revision.current++;
+    phase.current = snapshot.phase;
     setState({ snapshot, receivedAt: performance.now() });
     setError(undefined);
   }, []);
@@ -55,6 +60,7 @@ export function useRoom<T extends Snapshot>(route: string | null, token: string 
   useEffect(() => {
     setState(undefined);
     setError(undefined);
+    phase.current = undefined;
     if (!route) return;
 
     const controller = new AbortController();
@@ -62,10 +68,16 @@ export function useRoom<T extends Snapshot>(route: string | null, token: string 
     let running = false;
     let stopped = false;
     let lastRequest = -Infinity;
+    let queued = false;
     const schedule = (after: number) => {
       clearTimeout(timer);
       if (!stopped && !running && !controller.signal.aborted) timer = setTimeout(poll, after);
     };
+    const requestNow = () => {
+      if (running) queued = true;
+      else schedule(0);
+    };
+    requestRefresh.current = requestNow;
     async function poll() {
       running = true;
       lastRequest = performance.now();
@@ -79,17 +91,23 @@ export function useRoom<T extends Snapshot>(route: string | null, token: string 
       } finally {
         running = false;
       }
-      schedule(delay);
+      const next = queued ? 0 : delay;
+      queued = false;
+      schedule(next);
     }
     void poll();
-    watchCloudRoom(route, () => schedule(Math.max(0, 500 - (performance.now() - lastRequest))), controller.signal);
+    watchCloudRoom(route, () => {
+      if (phase.current === 'countdown' || phase.current === 'playing') requestNow();
+      else schedule(Math.max(0, 500 - (performance.now() - lastRequest)));
+    }, controller.signal);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      requestRefresh.current = undefined;
     };
   }, [route, token, delay, accept]);
 
-  return { state, error, accept };
+  return { state, error, accept, refresh };
 }
 
 export function usePhase(state: { snapshot: Snapshot; receivedAt: number } | undefined) {

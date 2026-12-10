@@ -97,7 +97,7 @@ input::placeholder { color: #a9b8ac; }
 .phase-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .phase-badge[data-phase="playing"] { color: #c1ebbb; background: #547e4047; border-color: #9bc7866b; }
 .phase-badge[data-phase="finished"] { color: #ffd6dc; background: #a13e5344; border-color: #cf7e9190; }
-.controls .panel-heading + .muted { margin-top: 12px; }
+.round-form { margin-top: 16px; max-width: 340px; }
 .controls > .button { margin-top: 17px; }
 .controls .muted, .host-roster > .muted { margin-top: 9px; font-size: .88rem; }
 .host-roster .guest-list { margin-top: 12px; }
@@ -215,6 +215,40 @@ input::placeholder { color: #a9b8ac; }
 .medal-1 { order: 2; min-height: clamp(154px, 23vw, 260px); display: grid; align-content: center; border-color: #cf945d; background: linear-gradient(#5d3c27, #1b3026 83%); }
 .medal-2 { order: 1; background: linear-gradient(140deg, #365343, #182d24 85%); }
 .medal-3 { order: 3; background: linear-gradient(140deg, #553837, #2a2824 85%); }
+.awards[data-victory="true"] .podium {
+  position: relative; isolation: isolate; padding: 14px 0 0;
+}
+.awards[data-victory="true"] .podium::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; inset: -42px 0 -24px;
+  background: radial-gradient(ellipse at 50% 62%, #ffaa4d50, #ecae641f 42%, transparent 70%);
+  animation: podium-light 1.25s ease-out both;
+}
+.awards[data-victory="true"] .medal {
+  position: relative; overflow: hidden; transform-origin: center bottom;
+  animation: podium-rise .68s cubic-bezier(.19,.86,.33,1.14) both;
+}
+.awards[data-victory="true"] .medal-1 { animation-delay: .37s; }
+.awards[data-victory="true"] .medal-2 { animation-delay: .19s; }
+.awards[data-victory="true"] .medal-1::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0;
+  background: linear-gradient(110deg, transparent 38%, #ffde9952 51%, transparent 64%);
+  transform: translateX(110%); animation: podium-shine 1.1s .55s ease-out both;
+}
+.awards[data-victory="true"] .medal-1 .place {
+  box-shadow: 0 0 24px #fac57f75, 0 0 0 6px #f6d49225;
+}
+@keyframes podium-rise {
+  from { opacity: .2; transform: translateY(46px) scale(.91); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes podium-light {
+  from { opacity: 0; transform: scale(.68); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes podium-shine {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(110%); }
+}
 .medal p { color: var(--muted); font-size: .86rem; }
 .place { display: grid; place-items: center; margin: 0 auto 13px; width: 45px; aspect-ratio: 1; border-radius: 50%; color: #172030; background: #b9d4e7; font-size: 1.4rem; font-weight: 900; }
 .medal-1 .place { width: 61px; background: var(--gold); }
@@ -241,11 +275,11 @@ td small { display: block; min-width: 65px; }
 .guest-counter.is-hidden { visibility: hidden; }
 .tap-area {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  position: relative; height: clamp(125px, 37svh, 320px); padding: 0; width: 100%;
+  position: relative; height: clamp(158px, 47svh, 410px); padding: 0; width: 100%;
   border: 1px solid var(--line); border-radius: 24px; margin: 12px 0;
   background: radial-gradient(ellipse at 52% 60%, #77442b, #1a3027 66%, #12241d);
-  isolation: isolate; color: var(--ink); touch-action: manipulation;
-  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  isolation: isolate; color: var(--ink); touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
 .tap-area[aria-disabled="true"] { cursor: default; }
 .tap-area > .skewer { width: 84%; margin-bottom: -18px; z-index: 2; transform: rotate(-6deg); transition: transform 70ms; }
@@ -385,7 +419,7 @@ td small { display: block; min-width: 65px; }
 @media (max-height: 480px) {
   .guest-counter strong { font-size: 1.8rem; }
   .guest h1 { font-size: 1.9rem; }
-  .tap-area { height: clamp(98px, 35svh, 140px); }
+  .tap-area { height: clamp(98px, 37svh, 150px); }
   .tap-area > .grill { max-width: 260px; }
   .tap-area > .skewer { width: min(68%, 220px); height: 41px; }
 }

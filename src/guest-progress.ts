@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from './client';
 import type { GuestSnapshot, Session, Phase } from './protocol';
 
-export function useGuestProgress(session: Session, snapshot: GuestSnapshot, phase: Phase, connected: boolean) {
+export function useGuestProgress(
+  session: Session, snapshot: GuestSnapshot, phase: Phase, connected: boolean,
+  onFinish: (snapshot: GuestSnapshot) => void, refresh: () => void,
+) {
   // The component is keyed by round ID so pending work can't carry into a new round.
   const progress = useRef({ local: snapshot.player.taps, confirmed: snapshot.player.taps, place: snapshot.player.place });
   const [view, setView] = useState(progress.current);
@@ -39,9 +42,13 @@ export function useGuestProgress(session: Session, snapshot: GuestSnapshot, phas
       current.place = update.player.place ?? current.place;
       publish();
       setOffline(false);
-      accepted = true;
+      if (update.phase === 'finished') onFinish(update);
+      else accepted = true;
     } catch (error) {
-      if (!controller.signal.aborted && !(error instanceof ApiError && error.status === 409)) setOffline(true);
+      if (!controller.signal.aborted) {
+        if (error instanceof ApiError && error.status === 409) refresh();
+        else setOffline(true);
+      }
     } finally {
       if (request.current === controller) {
         busy.current = false;
@@ -65,10 +72,11 @@ export function useGuestProgress(session: Session, snapshot: GuestSnapshot, phas
 
   function tap() {
     const current = progress.current;
-    if (phase !== 'playing' || current.local >= snapshot.target) return;
+    if (phase !== 'playing' || current.local >= snapshot.target) return false;
     current.local++;
     publish();
     if (current.local === snapshot.target) void flush();
+    return true;
   }
 
   return { ...view, offline, tap };

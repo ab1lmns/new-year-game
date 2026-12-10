@@ -7,7 +7,7 @@ import { HostAuth } from './host-auth';
 import { prepareGameAudio, useGameAudio } from './game-audio';
 import { Intro, shouldShowIntro } from './intro';
 import { useGuestProgress } from './guest-progress';
-import { DEFAULT_TARGET, MAX_PLAYERS, type GuestSnapshot, type HostSnapshot, type Phase, type ScreenSnapshot, type Session } from './protocol';
+import { DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET, type GuestSnapshot, type HostSnapshot, type Phase, type ScreenSnapshot, type Session } from './protocol';
 import { CookingStage, doneness, Garland, Grill, Progress, Results, Skewer, Winter } from './scene';
 import './styles.css';
 
@@ -136,11 +136,15 @@ function CloudHost() {
 
 function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
   const [session, setSession] = useState(() => getSession(sessionKey));
+  const [targetDraft, setTargetDraft] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const { state, error, accept } = useRoom<HostSnapshot>(session && '/' + session.code + '/host', session?.token, 700);
   const { phase, seconds } = usePhase(state);
   const room = state?.snapshot;
+  const targetInput = targetDraft ?? String(room?.target ?? DEFAULT_TARGET);
+  const target = Number(targetInput);
+  const validTarget = Number.isInteger(target) && target >= 1 && target <= MAX_TARGET;
 
   async function create() {
     setBusy(true);
@@ -149,18 +153,20 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
       const created = await api<Session>('', undefined, {});
       storeSession(sessionKey, created);
       setSession(created);
+      setTargetDraft(undefined);
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
   }
 
   async function change(action: 'start' | 'end' | 'reset') {
-    if (!session || !room) return;
+    if (!session || !room || (action === 'start' && !validTarget)) return;
     setBusy(true);
     setFailure('');
     try {
       accept(await api<HostSnapshot>('/' + session.code + '/' + action, session.token, {
-        roundId: room.roundId, ...(action === 'start' && { target: DEFAULT_TARGET }),
+        roundId: room.roundId, ...(action === 'start' && { target }),
       }));
+      setTargetDraft(undefined);
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -191,7 +197,7 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
     {room && phase && <>
       <dl className="host-stats">
         <div className="panel host-stat"><dt>Гостей в комнате</dt><dd>{room.count}<span> / {MAX_PLAYERS}</span></dd></div>
-        <div className="panel host-stat"><dt>Цель раунда</dt><dd>{phase === 'lobby' ? DEFAULT_TARGET : room.target}<span> тапов</span></dd></div>
+        <div className="panel host-stat"><dt>Цель раунда</dt><dd>{phase === 'lobby' && validTarget ? target : room.target}<span> тапов</span></dd></div>
         <div className="panel host-stat"><dt>Шашлыков готово</dt><dd>{room.finished}</dd></div>
       </dl>
       <div className="host-grid">
@@ -206,11 +212,13 @@ function Host({ sessionKey = hostKey }: { sessionKey?: string }) {
               <h2>{phase === 'countdown' ? 'Старт через ' + seconds : phase === 'playing' ? 'Управление раундом' : phase === 'finished' ? 'Раунд завершён' : 'Настройки раунда'}</h2>
               <span className="phase-badge" data-phase={phase}>{labels[phase]}</span>
             </div>
-            {phase === 'lobby' && <>
-              <p className="muted">Раунд закончится, когда кто-то первым наберёт {DEFAULT_TARGET} тапов.</p>
-              <button className="button primary" onClick={() => void change('start')} disabled={busy || Boolean(error) || room.count === 0}>Начать раунд</button>
+            {phase === 'lobby' && <form className="round-form" onSubmit={event => { event.preventDefault(); void change('start'); }}>
+              <label htmlFor="round-target">Тапов до победы</label>
+              <input id="round-target" type="number" inputMode="numeric" min={1} max={MAX_TARGET} step={1} required
+                value={targetInput} onChange={event => setTargetDraft(event.target.value)} />
+              <button className="button primary" disabled={busy || Boolean(error) || room.count === 0 || !validTarget}>Начать раунд</button>
               {room.count === 0 && <p className="muted">Старт доступен, когда подключится первый гость.</p>}
-            </>}
+            </form>}
             {(phase === 'playing' || phase === 'countdown') &&
               <button className="button secondary" disabled={busy || Boolean(error)} onClick={() => void change('end')}>Завершить раунд</button>}
             {phase === 'finished' &&
@@ -237,7 +245,7 @@ function SoundButton({ enabled, toggle }: { enabled: boolean; toggle: () => void
 }
 
 function Screen({ code }: { code: string }) {
-  const { state, error } = useRoom<ScreenSnapshot>('/' + code + '/screen', undefined, 650);
+  const { state, error } = useRoom<ScreenSnapshot>('/' + code + '/screen', undefined, isCloud ? 650 : 240);
   const { phase, seconds, cheer } = usePhase(state);
   const room = state?.snapshot;
   const resultPlayers = room?.results ?? [];
@@ -282,10 +290,10 @@ function Screen({ code }: { code: string }) {
       </div>
       {(seconds > 0 || cheer) && <div className="countdown" role="status">{seconds || 'ЖАРИМ!'}</div>}
     </section>}
-    {room && phase === 'finished' && <section className="awards">
+    {room && phase === 'finished' && <section className="awards" key={room.roundId} data-victory={winner}>
       <Garland />
-      <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) =>
-        <i key={i} style={{ left: (i * 37 % 98) + '%', animationDelay: i % 7 * 0.12 + 's' }} />)}</div>
+      {winner && <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) =>
+        <i key={i} style={{ left: (i * 37 % 98) + '%', animationDelay: i % 7 * 0.12 + 's' }} />)}</div>}
       <div className="awards-heading">
         <h1>{winner ? 'Победители' : 'Итоги раунда'}</h1>
         <SoundButton enabled={sound.enabled} toggle={sound.toggle} />
@@ -306,11 +314,12 @@ function Screen({ code }: { code: string }) {
   </Layout>;
 }
 
-function GuestRound({ session, snapshot, phase, seconds, cheer, connected }: {
+function GuestRound({ session, snapshot, phase, seconds, cheer, connected, onFinish, refresh }: {
   session: Session; snapshot: GuestSnapshot; phase: Phase; seconds: number; cheer: boolean; connected: boolean;
+  onFinish: (snapshot: GuestSnapshot) => void; refresh: () => void;
 }) {
   const { target } = snapshot;
-  const { local, place, offline, tap } = useGuestProgress(session, snapshot, phase, connected);
+  const { local, place, offline, tap } = useGuestProgress(session, snapshot, phase, connected, onFinish, refresh);
   const sound = useGameAudio(phase, seconds, (snapshot.player.place ?? place) === 1, true);
   const [results, setResults] = useState<ScreenSnapshot>();
   const [resultsError, setResultsError] = useState('');
@@ -331,14 +340,21 @@ function GuestRound({ session, snapshot, phase, seconds, cheer, connected }: {
   const title = waiting ? 'Вы в игре!' : done ? 'Шашлык готов!' : ended ? 'Раунд завершён' : 'Жарь шашлык!';
   const hint = waiting ? 'Ждём, когда ведущий начнёт раунд' : done ? 'Ваше место — ' + place
     : ended ? 'Не закончил · ' + doneness(local, target).toLowerCase()
-    : seconds ? 'Приготовьтесь тапать' : local === target ? 'Подтверждаем результат…' : 'Тапайте по мангалу';
+    : seconds ? 'Приготовьтесь тапать' : local === target ? 'Подтверждаем результат…' : 'Можно тапать двумя пальцами';
+  const registerTap = () => { if (playable && tap()) sound.tap(); };
   return <div className="guest-round">
     <p className="tag guest-name">{snapshot.player.name} · {session.code}</p>
     <h1>{title}</h1>
     {(!connected || offline) && <p className="notice" role="status">Переподключаемся…</p>}
     <div className={'guest-counter' + (waiting ? ' is-hidden' : '')}><strong>{local}</strong> / {target}</div>
     <button className="tap-area" type="button" aria-disabled={!playable}
-      onClick={() => { if (playable) { sound.tap(); tap(); } }} aria-label="Жарить шашлык">
+      onPointerDown={event => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        registerTap();
+      }}
+      onClick={event => { if (event.detail === 0) registerTap(); }}
+      onContextMenu={event => { if (playable) event.preventDefault(); }}
+      aria-label="Жарить шашлык">
       <Skewer taps={local} target={target} />
       <div className="heat-flash" key={local} data-active={local > 0 && playable} />
       <Grill active={phase === 'playing' && !done} />
@@ -362,7 +378,7 @@ function Guest({ code }: { code: string }) {
   const [name, setName] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const { state, error } = useRoom<GuestSnapshot>(session && '/' + code + '/guest', session?.token, 850);
+  const { state, error, accept, refresh } = useRoom<GuestSnapshot>(session && '/' + code + '/guest', session?.token, 850);
   const { phase, seconds, cheer } = usePhase(state);
 
   useEffect(() => {
@@ -395,7 +411,7 @@ function Guest({ code }: { code: string }) {
       </form>
       {failure && <p className="notice" role="alert">{failure}</p>}
     </section> : state && phase
-      ? <GuestRound key={state.snapshot.roundId} session={session} snapshot={state.snapshot} phase={phase} seconds={seconds} cheer={cheer} connected={!error} />
+      ? <GuestRound key={state.snapshot.roundId} session={session} snapshot={state.snapshot} phase={phase} seconds={seconds} cheer={cheer} connected={!error} onFinish={accept} refresh={refresh} />
       : <Connection error={error} loading />}
   </Layout>;
 }

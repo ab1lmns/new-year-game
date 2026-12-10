@@ -75,6 +75,7 @@ function play(audio: AudioContext, cue: Cue) {
 export function useGameAudio(phase: Phase | undefined, seconds: number, winner: boolean, guest = false) {
   const [enabled, setEnabled] = useState(guest);
   const [ready, setReady] = useState(() => context !== undefined);
+  const lastTapSound = useRef(-Infinity);
   const previous = useRef<{ phase: Phase | undefined; seconds: number }>({ phase, seconds });
 
   function prepare() {
@@ -92,7 +93,10 @@ export function useGameAudio(phase: Phase | undefined, seconds: number, winner: 
   function tap() {
     if (!enabled) return;
     const audio = prepare();
-    if (audio) play(audio, 'tap');
+    if (audio && audio.currentTime - lastTapSound.current >= .04) {
+      lastTapSound.current = audio.currentTime;
+      play(audio, 'tap');
+    }
   }
 
   useEffect(() => {

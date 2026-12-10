@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  COUNTDOWN_MS, DEFAULT_TARGET, MAX_PLAYERS,
+  COUNTDOWN_MS, DEFAULT_TARGET, MAX_PLAYERS, MAX_TARGET,
   type GuestSnapshot, type HostSnapshot, type Player, type ScreenSnapshot,
   type Session, type Snapshot,
 } from '../src/protocol.ts';
@@ -117,11 +117,16 @@ export function createBattle(now = Date.now) {
       return guestSnapshot(room, guestFor(room, token));
     },
 
-    start(code: string, token: string) {
+    start(code: string, token: string, requestedTarget?: unknown) {
       const room = hostFor(code, token);
       if (room.startAt !== null || room.guests.size === 0) {
         throw new BattleError(409, 'Для старта нужен хотя бы один гость в лобби');
       }
+      const target = requestedTarget === undefined ? room.target : requestedTarget;
+      if (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > MAX_TARGET) {
+        throw new BattleError(400, 'Укажите целое число от 1 до ' + MAX_TARGET);
+      }
+      room.target = target;
       room.startAt = now() + COUNTDOWN_MS;
       return hostSnapshot(room);
     },
