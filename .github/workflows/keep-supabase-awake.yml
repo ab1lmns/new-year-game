@@ -25,9 +25,12 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
             echo "::error::Нет секретов SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в настройках репозитория"; exit 1
           fi
-          url="${SUPABASE_URL%/}/rest/v1/dinner_room_events?select=*&limit=1"
+          # таблицы игры закрыты для публичного ключа, поэтому ищем несуществующую комнату:
+          # база выполняет настоящий запрос и отвечает «Комната не найдена» (404), данные не отдаются
+          url="${SUPABASE_URL%/}/rest/v1/rpc/dinner_read"
           # ответ базы не печатаем: логи публичного репозитория видны всем
-          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 --retry 3 --retry-delay 10 -H "apikey: $SUPABASE_KEY" "$url")
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 --retry 3 --retry-delay 10 -H "apikey: $SUPABASE_KEY" \
+            -H "Content-Type: application/json" -d '{"p_code":"PING00","p_view":"screen"}' "$url")
           echo "Ответ базы: HTTP $code"
           # 2xx — данные; 401/403/404 — база ответила, но не пустила: для активности этого достаточно
           case "$code" in
