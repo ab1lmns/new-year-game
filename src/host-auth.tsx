@@ -12,19 +12,10 @@ const messages: Record<string, string> = {
 };
 
 export function HostAuth({ linkError }: { linkError: boolean }) {
-  const [registration, setRegistration] = useState(false);
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(linkError ? 'Ссылка недействительна или устарела. Попробуйте войти.' : '');
-  const [awaitingEmail, setAwaitingEmail] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-
-  function changeMode(signingUp: boolean) {
-    setRegistration(signingUp);
-    setShowPassword(false);
-    setAwaitingEmail(false);
-    setFailure('');
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,19 +24,25 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
     setBusy(true);
     setFailure('');
     try {
-      const { data, error } = registration
-        ? await adminClient!.auth.signUp({
-          ...credentials,
-          options: { emailRedirectTo: new URL('/host', location.origin).href },
-        })
-        : await adminClient!.auth.signInWithPassword(credentials);
+      let { data, error } = await adminClient!.auth.signInWithPassword(credentials);
+      if (error?.code === 'invalid_credentials') {
+        const signUp = await adminClient!.auth.signUp(credentials);
+        if (!signUp.error) {
+          data = { user: signUp.data.user, session: signUp.data.session } as typeof data;
+          error = null;
+        } else if (signUp.error.code === 'user_already_exists') {
+          error = { ...signUp.error, code: 'invalid_credentials' } as typeof error;
+        } else {
+          error = signUp.error;
+        }
+      }
 
       if (error) {
         setFailure(messages[error.code ?? ''] ?? (error.status === 429
           ? 'Слишком много попыток. Попробуйте позже.'
-          : 'Не удалось ' + (registration ? 'создать аккаунт' : 'войти') + '. Попробуйте ещё раз.'));
-      } else if (registration && !data.session) {
-        setAwaitingEmail(true);
+          : 'Не удалось войти. Попробуйте ещё раз.'));
+      } else if (!data.session) {
+        setFailure('Отключите «Confirm email» в настройках Supabase (Authentication → Providers → Email).');
       }
     } catch {
       setFailure('Связь потеряна. Попробуйте ещё раз.');
@@ -54,38 +51,24 @@ export function HostAuth({ linkError }: { linkError: boolean }) {
     }
   }
 
-  if (awaitingEmail) return <section className="panel account-card">
-    <div className="menu-ornament" aria-hidden="true"><span>✉</span></div>
-    <h1>Проверьте почту</h1>
-    <p className="subtitle" role="status">Откройте письмо на <strong>{email}</strong> и подтвердите адрес, чтобы войти.</p>
-    <button className="button secondary" onClick={() => changeMode(false)}>Вернуться ко входу</button>
-  </section>;
-
   return <section className="panel account-card">
     <div className="food-row" aria-hidden="true"><span>🍖</span><span>🍊</span><span>🥟</span><span>🍇</span><span>🍗</span></div>
     <div className="menu-ornament" aria-hidden="true"><span>🔥</span></div>
-    <h1>{registration ? 'Создать аккаунт' : 'Вход ведущего'}</h1>
-    <p className="subtitle">{registration
-      ? 'Подтвердите почту, чтобы создавать комнаты.'
-      : 'Войдите, чтобы создать комнату и пригласить гостей.'}</p>
-    <div className="account-tabs" role="group" aria-label="Вход или регистрация">
-      <button type="button" aria-pressed={!registration} disabled={busy} onClick={() => changeMode(false)}>Вход</button>
-      <button type="button" aria-pressed={registration} disabled={busy} onClick={() => changeMode(true)}>Регистрация</button>
-    </div>
-    <form key={String(registration)} onSubmit={event => void submit(event)}>
+    <h1>Вход ведущего</h1>
+    <p className="subtitle">Введите любой email и пароль — если аккаунта нет, он создастся автоматически.</p>
+    <form onSubmit={event => void submit(event)}>
       <label htmlFor="admin-email">Email</label>
       <input id="admin-email" name="email" type="email" autoComplete="username" placeholder="name@example.com" value={email}
         onChange={event => setEmail(event.target.value)} required />
       <label htmlFor="admin-password">Пароль</label>
       <div className="password-field">
         <input id="admin-password" name="password" type={showPassword ? 'text' : 'password'}
-          autoComplete={registration ? 'new-password' : 'current-password'} minLength={registration ? 8 : undefined}
-          placeholder={registration ? 'Минимум 8 символов' : undefined} required />
+          autoComplete="current-password" minLength={8} placeholder="Минимум 8 символов" required />
         <button className="text-button" type="button" onClick={() => setShowPassword(value => !value)}>
           {showPassword ? 'Скрыть' : 'Показать'}
         </button>
       </div>
-      <button className="button primary" disabled={busy}>{registration ? 'Зарегистрироваться' : 'Войти'}</button>
+      <button className="button primary" disabled={busy}>Войти</button>
     </form>
     {failure && <p className="notice" role="alert">{failure}</p>}
   </section>;
